@@ -6,7 +6,7 @@ import workletUrl from './audio/capture-worklet.ts?worker&url'
 import { createRing } from './audio/ring'
 import { measureCorrectionPlayback } from './audio/out-latency'
 import type { Backend, Precision } from './ml/acoustic-model'
-import type { FromWorker, ToWorker } from './ml/protocol'
+import type { AgreementSums, FromWorker, ToWorker } from './ml/protocol'
 import { Rolling, summary } from './stats'
 
 const q = new URLSearchParams(location.search)
@@ -40,6 +40,8 @@ function spawn(cfg: Config) {
         else if (e.data.type === type) { w.removeEventListener('message', h); res(e.data as Extract<FromWorker, { type: T }>) }
       }
       w.addEventListener('message', h)
+      // A worker that dies (wasm OOM / abort) never posts; surface it instead of waiting forever.
+      w.addEventListener('error', (e) => rej(new Error('worker crashed: ' + e.message)), { once: true })
     })
   const ready = next('ready')
   send({ type: 'init', ...cfg })
@@ -208,18 +210,55 @@ async function runBench() {
 
 async function runAgreement() {
   const cfg = parseConfig(q.get('agreeConfig') ?? 'wasm-int8')
-  const wk = spawn(cfg)
-  await wk.ready
-  log(`kesesuaian (${label(cfg)}) … lama, lihat progres`)
-  const res = wk.next('agreement')
-  wk.send({ type: 'agreement', windows: [1.0, 1.28, 1.6], maxClips: Number(q.get('clips') ?? 1000) })
-  const r = await res
-  wk.w.terminate()
-  for (const a of r.results) {
+  const windows = [1.0, 1.28, 1.6]
+  const total = Number(q.get('clips') ?? 276), batch = 23
+  let sums: AgreementSums[] | undefined
+  const verify = { clips: 0, exactMatch: 0, edits: 0, len: 0 }
+  const skipped: string[] = []
+  let clips = 0, seconds = 0
+  log(`kesesuaian (${label(cfg)}), ${total} klip, ${batch} klip per worker`)
+  // Fresh worker per batch: bounded memory, and a crash loses one batch, not the run.
+  for (let from = 0; from < total; from += batch) {
+    const wk = spawn(cfg)
+    await wk.ready
+    const res = wk.next('agreement')
+    wk.send({ type: 'agreement', windows, from, to: Math.min(total, from + batch) })
+    const r = await res
+    wk.w.terminate()
+    sums = sums ? sums.map((a, i) => addSums(a, r.sums[i]!)) : r.sums
+    for (const k of ['clips', 'exactMatch', 'edits', 'len'] as const) verify[k] += r.verify[k]
+    skipped.push(...r.skipped); clips += r.clips; seconds += r.seconds
+    log(`  klip ${Math.min(total, from + batch)}/${total} (${Math.round(seconds)} s)`)
+    await save(`agreement-${label(cfg)}`, agreementReport(label(cfg), sums, verify, clips, skipped, seconds, from + batch < total))
+  }
+  for (const a of agreementReport(label(cfg), sums!, verify, clips, skipped, seconds, false).results) {
     const edge = a.buckets[0]!, settled = a.buckets[4]!
     log(`  ${a.windowSec}s  tepi 0–80ms: ${(edge.nonBlankAgree * 100).toFixed(1)}% non-blank sama | 320–400ms: ${(settled.nonBlankAgree * 100).toFixed(1)}% | PER langsung ${(a.perImmediate * 100).toFixed(2)}%, settled ${(a.perSettled * 100).toFixed(2)}%`)
   }
-  await save(`agreement-${label(cfg)}`, { config: label(cfg), ...r })
+  log('selesai kesesuaian')
+}
+
+function addSums(a: AgreementSums, b: AgreementSums): AgreementSums {
+  return {
+    sec: a.sec,
+    b: a.b.map((x, i) => { const y = b.b[i]!; return { frames: x.frames + y.frames, agree: x.agree + y.agree, nonBlank: x.nonBlank + y.nonBlank, nonBlankAgree: x.nonBlankAgree + y.nonBlankAgree, prob: x.prob + y.prob } }),
+    immEdits: a.immEdits + b.immEdits, setEdits: a.setEdits + b.setEdits, refLen: a.refLen + b.refLen,
+  }
+}
+
+function agreementReport(config: string, sums: AgreementSums[], v: { clips: number; exactMatch: number; edits: number; len: number }, clips: number, skipped: string[], seconds: number, partial: boolean) {
+  return {
+    config, partial, clips, skipped, seconds,
+    verify: { clips: v.clips, exactMatch: v.exactMatch, per: v.edits / v.len },
+    results: sums.map((a) => ({
+      windowSec: a.sec,
+      buckets: a.b.map((s, i) => ({
+        rcFromMs: i * 80, rcToMs: i === a.b.length - 1 ? null : (i + 1) * 80,
+        frames: s.frames, agree: s.agree / s.frames, nonBlank: s.nonBlank, nonBlankAgree: s.nonBlankAgree / s.nonBlank, meanProbOfFull: s.prob / s.frames,
+      })),
+      perImmediate: a.immEdits / a.refLen, perSettled: a.setEdits / a.refLen, refSymbols: a.refLen,
+    })),
+  }
 }
 
 async function runSoak() {
@@ -275,7 +314,8 @@ $('bench').onclick = guard(runBench)
 $('agree').onclick = guard(runAgreement)
 $('soak').onclick = guard(runSoak)
 $('audioOut').onclick = guard(runAudioOut)
-$<HTMLSelectElement>('config').value = `wasm-int8-${defaultThreads}`
+$<HTMLSelectElement>('config').value = q.get('config') ?? `wasm-int8-${defaultThreads}`
+if (q.get('window')) $<HTMLSelectElement>('window').value = q.get('window')!
 log(`crossOriginIsolated=${crossOriginIsolated}  cores=${navigator.hardwareConcurrency}  webgpu=${'gpu' in navigator}  device=${device}`)
 if (q.get('auto') === 'bench') guard(runBench)()
 if (q.get('auto') === 'agreement') guard(runAgreement)()

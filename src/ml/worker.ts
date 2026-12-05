@@ -3,7 +3,7 @@
 import { createRing, ringRead, ringWrite, RATE, type Ring } from '../audio/ring'
 import { TajweedV2, type AcousticModel } from './acoustic-model'
 import { argmaxRows, editDistance, greedy } from './ctc'
-import type { AgreementResult, BucketStat, FromWorker, ToWorker, VerifyResult } from './protocol'
+import type { AgreementSums, FromWorker, ToWorker, VerifyResult, VerifySums } from './protocol'
 import { summary } from '../stats'
 
 const post = (m: FromWorker) => postMessage(m)
@@ -45,7 +45,7 @@ async function handle(m: ToWorker) {
     case 'stream': void stream(m.windowSec, m.stepSec, m.vadDb); break
     case 'stop': running = false; wake?.(); break
     case 'bench': post({ type: 'bench', ...(await bench(m.windows, m.runs, m.verifyClips)) }); break
-    case 'agreement': post({ type: 'agreement', ...(await agreement(m.windows, m.maxClips)) }); break
+    case 'agreement': post({ type: 'agreement', ...(await agreement(m.windows, m.from, m.to)) }); break
   }
 }
 
@@ -112,8 +112,13 @@ async function decodeFull(mdl: AcousticModel, x: Float32Array) {
 
 /** Full-context decode exactly like Hisnlabs inference.py, compared with the Python reference. */
 async function verify(mdl: AcousticModel, man: Manifest, n: number): Promise<VerifyResult> {
+  const s = await verifySums(mdl, man, 0, n)
+  return { clips: s.clips, exactMatch: s.exactMatch, per: s.edits / s.len }
+}
+
+async function verifySums(mdl: AcousticModel, man: Manifest, from: number, to: number): Promise<VerifySums> {
   let exact = 0, edits = 0, len = 0
-  const clips = man.clips.slice(0, n)
+  const clips = man.clips.slice(from, to)
   for (const c of clips) {
     const x = await loadClip(c.id)
     mdl.reset()
@@ -125,7 +130,7 @@ async function verify(mdl: AcousticModel, man: Manifest, n: number): Promise<Ver
     edits += editDistance(heard, ref)
     len += ref.length
   }
-  return { clips: clips.length, exactMatch: exact, per: edits / len }
+  return { clips: clips.length, exactMatch: exact, edits, len }
 }
 
 async function bench(windows: number[], runs: number, verifyClips: number) {
@@ -142,7 +147,7 @@ async function bench(windows: number[], runs: number, verifyClips: number) {
     for (let i = 0; i < 5; i++) await mdl.infer(audio.subarray(0, W), W)
     const mel: number[] = [], inf: number[] = [], tot: number[] = []
     for (let i = 0; i < runs; i++) {
-      const off = (i * 2560) % (audio.length - W)
+      const off = (i * 2560) % (Math.floor((audio.length - W) / 2560) * 2560) // stay on the 160 ms grid like live streaming
       const b = await mdl.infer(audio.subarray(off, off + W), off + W)
       mel.push(b.melMs); inf.push(b.inferMs); tot.push(b.melMs + b.inferMs)
     }
@@ -156,14 +161,14 @@ async function bench(windows: number[], runs: number, verifyClips: number) {
  * Sliding window vs full context on the same stream. Each clip is embedded as
  * [1.6 s silence | clip | 0.64 s silence] so every clip frame is seen by full windows at every right-context offset.
  */
-async function agreement(windows: number[], maxClips: number) {
+async function agreement(windows: number[], from: number, to: number) {
   const mdl = model!
   const V = mdl.vocab.length
   const man = await manifest()
-  const clips = man.clips.slice(0, maxClips)
+  const clips = man.clips.slice(from, to)
   const PRE = 25600, POST = 10240, STEP = 2560, FRAME = 320, NB = 9
   const t0 = performance.now()
-  const acc = windows.map((sec) => ({
+  const acc: AgreementSums[] = windows.map((sec) => ({
     sec,
     b: Array.from({ length: NB }, () => ({ frames: 0, agree: 0, nonBlank: 0, nonBlankAgree: 0, prob: 0 })),
     immEdits: 0, setEdits: 0, refLen: 0,
@@ -204,13 +209,5 @@ async function agreement(windows: number[], maxClips: number) {
     }
     post({ type: 'progress', done: ci + 1, total: clips.length })
   }
-  const results: AgreementResult[] = acc.map((a) => ({
-    windowSec: a.sec,
-    buckets: a.b.map((s, i): BucketStat => ({
-      rcFromMs: i * 80, rcToMs: i === NB - 1 ? Infinity : (i + 1) * 80,
-      frames: s.frames, agree: s.agree / s.frames, nonBlank: s.nonBlank, nonBlankAgree: s.nonBlankAgree / s.nonBlank, meanProbOfFull: s.prob / s.frames,
-    })),
-    perImmediate: a.immEdits / a.refLen, perSettled: a.setEdits / a.refLen, refSymbols: a.refLen,
-  }))
-  return { results, verify: await verify(mdl, man, man.clips.length), clips: clips.length - skipped.length, skipped, seconds: (performance.now() - t0) / 1000 }
+  return { sums: acc, verify: await verifySums(mdl, man, from, to), clips: clips.length - skipped.length, skipped, seconds: (performance.now() - t0) / 1000 }
 }

@@ -20,7 +20,8 @@ let seen = 0
 for (;;) {
   const text = await page.textContent('#log')
   if (text.length > seen) { process.stdout.write(text.slice(seen)); seen = text.length }
-  if (/^(tersimpan:|gagal simpan|ERROR )/m.test(text.split('\n').slice(-3).join('\n'))) break
+  const tail = text.split('\n').slice(-3).join('\n')
+  if (task === 'agreement' ? /^(selesai kesesuaian|ERROR )/m.test(tail) : /^(tersimpan:|gagal simpan|ERROR )/m.test(tail)) break
   await page.waitForTimeout(1000)
 }
 await browser.close()
