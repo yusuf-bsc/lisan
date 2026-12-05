@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
  * Native benchmark (BRIEF v2 §3). Debug builds only.
  *   adb push clips: files/bench/NNN.f32 (16 kHz float32), then
  *   adb shell am start -n app.lisan.debug/app.lisan.android.BenchActivity [--es parts file,mic,player] [--es threads 1,2,4]
+ *     [--es chunks 160,320,560] [--es model /sdcard/.../other.onnx] [--ez xnnpack true] [--es affinity "6;7;8"]
  * Result: files/bench-result.json, progress in logcat tag LisanBench.
  */
 class BenchActivity : Activity() {
@@ -71,7 +72,11 @@ class BenchActivity : Activity() {
         out.put("device", android.os.Build.MODEL).put("sdk", android.os.Build.VERSION.SDK_INT)
         out.put("thermalStart", thermal()).put("pssStartMb", pssMb())
         var t = nowNs()
-        val modelFile = ModelFiles.ensure(this)
+        val modelFile = intent.getStringExtra("model")?.let { File(it) } ?: ModelFiles.ensure(this)
+        val xnnpack = intent.getBooleanExtra("xnnpack", false)
+        val affinity = intent.getStringExtra("affinity")
+        val chunks = (intent.getStringExtra("chunks") ?: "160,320,560").split(",")
+        out.put("model", modelFile.name).put("xnnpack", xnnpack)
         out.put("modelCopyMs", (nowNs() - t) / 1e6)
         val spec = ModelFiles.spec(this)
         val clips = File(getExternalFilesDir(null), "bench").listFiles { f -> f.name.endsWith(".f32") }!!.sortedBy { it.name }
@@ -85,10 +90,10 @@ class BenchActivity : Activity() {
             val res = JSONArray()
             for (threads in threadsList) {
                 t = nowNs()
-                val model = OrtAcousticModel(modelFile.path, threads)
+                val model = OrtAcousticModel(modelFile.path, threads, xnnpack, affinity)
                 val loadMs = (nowNs() - t) / 1e6
                 val rec = Recognizer(spec, model)
-                for ((label, chunk, steps) in listOf(Triple("160", 2560, 1), Triple("320", 2560, 2), Triple("560", 8960, 1))) {
+                for ((label, chunk, steps) in listOf(Triple("160", 2560, 1), Triple("320", 2560, 2), Triple("560", 8960, 1)).filter { it.first in chunks }) {
                     rec.reset()
                     repeat(5) { rec.push(FloatArray(chunk)) } // warm-up
                     rec.reset()
@@ -112,7 +117,7 @@ class BenchActivity : Activity() {
                         .put("tick", st).put("budgetRatioP50", st.getDouble("p50") / tickMs)
                         .put("budgetRatioP95", st.getDouble("p95") / tickMs).put("rtf", total / (i / 16.0))
                         .put("pssMb", pssMb()).put("thermal", thermal()).put("text", text.take(300)))
-                    log("threads=$threads chunk=$label p50=${"%.1f".format(st.getDouble("p50"))} p95=${"%.1f".format(st.getDouble("p95"))} ms (tick $tickMs) thermal=${thermal()}")
+                    log("model=${modelFile.name} xnnpack=$xnnpack aff=$affinity threads=$threads chunk=$label p50=${"%.1f".format(st.getDouble("p50"))} p95=${"%.1f".format(st.getDouble("p95"))} ms (tick $tickMs) thermal=${thermal()}")
                     log("  ${text.take(80)}")
                 }
                 model.close()
@@ -123,7 +128,7 @@ class BenchActivity : Activity() {
         if ("mic" in parts) {
             val threads = intent.getIntExtra("micThreads", threadsList.last())
             val chunk = intent.getIntExtra("micChunk", 2560)
-            val model = OrtAcousticModel(modelFile.path, threads)
+            val model = OrtAcousticModel(modelFile.path, threads, xnnpack, affinity)
             val rec = Recognizer(spec, model)
             repeat(5) { rec.push(FloatArray(chunk)) }; rec.reset()
             val q = LinkedBlockingQueue<Pair<FloatArray, Long>>()

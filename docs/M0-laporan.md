@@ -250,3 +250,41 @@ adb forward tcp:9222 localabstract:chrome_devtools_remote
 node tools/peek-android.mjs "http://localhost:5173/?device=a52&debug=1&auto=bench&runs=50&configs=wasm-int8-1"
 node tools/android-click.mjs "#route=speaker" "#audioOut"
 ```
+
+## Native Note 9 (M1, 2026-12-05)
+
+HP uji acuan diganti ke **Samsung Galaxy Note 9 (SM-N960F, Exynos 9810: 4× Mongoose M3 2,7 GHz + 4× Cortex-A55
+1,8 GHz, Android 10)** atas keputusan pemilik produk. Angka di bagian ini **tidak** dibandingkan dengan angka A52 di atas.
+
+- APK debug native (Kotlin, ONNX Runtime Android **1.32.0**, CPU EP). Versi 1.20.0 menolak model ini
+  (`ConvInteger(10)` tidak diimplementasikan), jadi versi ORT dikunci.
+- Model: `streaming/fastconformer_quran_streaming_int8.onnx` (sha256 `3f355d10…`). Frontend mel Kotlin identik dengan
+  rujukan Python `tools/stream_ref.py` (selisih maks < 2·10⁻³, `FrontendTest`).
+- Audio: 12 klip Qahtani 78:1–12 (67,2 s) dari file, didorong per tik. "Tik" = waktu frontend + inferensi untuk satu
+  tik audio. 320 ms = dua langkah 160 ms (graph tidak punya mode 320, ADR 0003). Status termal 0 sepanjang uji.
+- Syarat lolos §3: p50 tik ≤ 60% durasi tik.
+
+| Model · EP | Thread | 160 ms (p50 / p95) | 320 ms | 560 ms | Status |
+| --- | --- | --- | --- | --- | --- |
+| int8 · CPU | 1 | 455 / 489 ms (284%) | 1.033 / 1.252 (323%) | 762 / 928 (136%) | ❌ |
+| int8 · CPU | 2 | 348 / 470 (217%) | 762 / 1.103 (238%) | 547 / 855 (98%) | ❌ |
+| int8 · CPU | 4 | 727 / 1.113 (454%) | — | — | ❌ (dihentikan) |
+| fp32 · XNNPACK | 1 | 772 / 939 (483%) | — | 1.053 / 1.348 (188%) | ❌ |
+
+Pembanding desktop (Ryzen 5 5600U, Python onnxruntime 1.32 CPU, 4 thread): 160 ms → 51 ms, 560 ms → 84 ms.
+
+**Pengamatan**
+- Biaya per langkah hampir tetap: 560 ms (7 frame keluaran) hanya 1,7× lebih mahal daripada 160 ms (2 frame).
+  Dugaan: tiap langkah memproyeksikan ulang 70 frame konteks kiri (cache) di 17 layer, sehingga ada sekitar
+  300 ms biaya tetap per panggilan di 1 thread.
+- 4 thread lebih lambat daripada 2. Dugaan: thread ORT jatuh ke core A55. Pemakuan thread ke core besar
+  (`session.intra_op_thread_affinities`) sudah ditulis, tetapi **belum terukur**, karena HP kehilangan otorisasi
+  adb di tengah uji.
+- Core Mongoose M3 kemungkinan tidak punya instruksi dot-product int8 (`sdot`, ARMv8.2), sedangkan A76 di A52
+  punya. Ini belum diverifikasi dari `/proc/cpuinfo`.
+- Teks hasil decode di HP sedikit berbeda dari Python (beberapa harakat hilang, misalnya "العظيمِ" vs "الْعَظِيمِ"),
+  padahal mel-nya identik. Dugaan: kernel int8 ARM ORT berbeda secara numerik. Dampaknya ke akurasi belum diukur.
+
+**Kesimpulan sementara: semua ukuran chunk gagal di Note 9 dengan model E.** Sesuai §3, pekerjaan berhenti di sini
+untuk keputusan pemilik produk. Mic live, latensi mic→token, memori, dan latensi pemutar koreksi native belum
+diukur (bench mic/player sudah ada di `BenchActivity`).

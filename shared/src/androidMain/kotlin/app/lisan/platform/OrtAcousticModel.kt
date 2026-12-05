@@ -8,13 +8,15 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /** ONNX Runtime CPU (optionally XNNPACK). Cache tensors from the previous result are fed back without copying. */
-class OrtAcousticModel(modelPath: String, threads: Int, xnnpack: Boolean = false) : AcousticModel {
+class OrtAcousticModel(modelPath: String, threads: Int, xnnpack: Boolean = false, affinity: String? = null) : AcousticModel {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession = env.createSession(modelPath, OrtSession.SessionOptions().apply {
         setIntraOpNumThreads(threads)
         setInterOpNumThreads(1)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         if (xnnpack) addXnnpack(mapOf("intra_op_num_threads" to threads.toString()))
+        // pin worker threads (threads - 1 entries) to the big cores; little cores stall the whole step
+        if (affinity != null) addConfigEntry("session.intra_op_thread_affinities", affinity)
     })
     private val zeroChannel = OnnxTensor.createTensor(env, FloatBuffer.allocate(17 * 70 * 512), longArrayOf(1, 17, 70, 512))
     private val zeroTime = OnnxTensor.createTensor(env, FloatBuffer.allocate(17 * 512 * 8), longArrayOf(1, 17, 512, 8))
