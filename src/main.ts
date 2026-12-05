@@ -218,7 +218,7 @@ async function runAgreement() {
   let clips = 0, seconds = 0
   log(`kesesuaian (${label(cfg)}), ${total} klip, ${batch} klip per worker`)
   // Fresh worker per batch: bounded memory, and a crash loses one batch, not the run.
-  for (let from = 0; from < total; from += batch) {
+  for (let from = Number(q.get('from') ?? 0); from < total; from += batch) {
     const wk = spawn(cfg)
     await wk.ready
     const res = wk.next('agreement')

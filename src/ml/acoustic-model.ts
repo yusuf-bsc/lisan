@@ -65,7 +65,8 @@ export class TajweedV2 implements AcousticModel {
 
   async infer(window: Float32Array, endSample: number): Promise<FrameBatch> {
     const t0 = performance.now()
-    const T = LogMel.frames(window.length) & ~1 // model wants an even number of mel frames
+    // even number of mel frames, at most 3000 (30 s), truncated after normalisation like Hisnlabs inference.py
+    const T = Math.min(3000, LogMel.frames(window.length) & ~1)
     const startSample = endSample - window.length
     if (this.melBuf.length < N_MELS * LogMel.frames(window.length)) this.melBuf = new Float32Array(N_MELS * LogMel.frames(window.length))
     const full = startSample >= 0 && startSample % 160 === 0 ? this.mel.computeStream(window, startSample, this.melBuf) : this.mel.compute(window, this.melBuf)

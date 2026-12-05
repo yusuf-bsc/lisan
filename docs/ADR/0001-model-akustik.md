@@ -1,6 +1,8 @@
 # ADR 0001 · Model akustik untuk M0: tajweed-v2 dengan jendela geser
 
-- Status: diterima untuk M0 (2026-12-05). Ditinjau ulang setelah hasil ukur M0.
+- Status: diterima untuk M0 (2026-12-05). **Hasil M0: tidak lolos** (lihat `docs/M0-laporan.md`). Di A52, jendela 1,0 s
+  butuh 326 ms (target 60 ms). Frame non-blank di tepi jendela hanya 4–8% sama dengan output konteks penuh. Pengganti
+  menunggu keputusan pemilik produk (usulan: D0 → D).
 - Keputusan pemilik produk: opsi A untuk M0, opsi D sebagai rencana jangka panjang. Opsi B dan C tidak dipakai.
   Hanya model berlisensi permisif (Apache-2.0 / MIT).
 
