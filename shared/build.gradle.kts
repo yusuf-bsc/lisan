@@ -21,8 +21,8 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
         }
         androidMain.dependencies {
-            implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
-            implementation("app.cash.sqldelight:android-driver:2.0.2")
+            implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+            api("app.cash.sqldelight:android-driver:2.0.2")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -42,4 +42,9 @@ android {
 
 sqldelight {
     databases { create("LisanDb") { packageName.set("app.lisan.db") } }
+}
+
+compose.resources {
+    packageOfResClass = "app.lisan.res"
+    publicResClass = true
 }

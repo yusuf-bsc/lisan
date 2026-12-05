@@ -1,0 +1,49 @@
+CREATE TABLE session (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at INTEGER NOT NULL,
+    label TEXT NOT NULL,
+    first_word INTEGER NOT NULL,
+    last_word INTEGER NOT NULL,
+    words_read INTEGER NOT NULL,
+    errors INTEGER NOT NULL,
+    hints INTEGER NOT NULL,
+    score INTEGER NOT NULL
+);
+
+CREATE TABLE word_error (
+    session_id INTEGER NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+    word INTEGER NOT NULL,
+    page INTEGER NOT NULL,
+    kind TEXT NOT NULL
+);
+
+CREATE TABLE setting (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+insertSession:
+INSERT INTO session(started_at, label, first_word, last_word, words_read, errors, hints, score)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+lastId:
+SELECT last_insert_rowid();
+
+insertError:
+INSERT INTO word_error(session_id, word, page, kind) VALUES (?, ?, ?, ?);
+
+recentSessions:
+SELECT * FROM session ORDER BY started_at DESC LIMIT ?;
+
+-- simple schedule: pages with the most recent mistakes first (last 30 days)
+weakPages:
+SELECT page, COUNT(*) AS n FROM word_error
+JOIN session ON session.id = word_error.session_id
+WHERE session.started_at > ?
+GROUP BY page ORDER BY n DESC;
+
+getSetting:
+SELECT value FROM setting WHERE key = ?;
+
+putSetting:
+INSERT OR REPLACE INTO setting(key, value) VALUES (?, ?);

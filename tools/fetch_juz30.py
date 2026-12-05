@@ -4,13 +4,19 @@ Source: public Quran.com API v4 + qurancdn (Quran Foundation). QF Content API cr
 empty, see docs/ADR/0004-sumber-data-juz30.md. Model tokens come from the model's own quran.json.
 
     tools/.venv/Scripts/python tools/fetch_juz30.py
-Output: androidApp/src/main/assets/quran/{juz30.json, fonts/p582.ttf.., wbw/078_001_001.ogg..}
+Output: shared/src/commonMain/composeResources/{files/juz30.json, font/p582.ttf.., font/inter.ttf, font/kfgqpc_hafs.ttf}
+        androidApp/src/main/assets/quran/wbw/078_001_001.ogg..
 """
 import io, json, os, sys, time, urllib.request
 import av, numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'androidApp', 'src', 'main', 'assets', 'quran')
+RES = os.path.join(ROOT, 'shared', 'src', 'commonMain', 'composeResources')
+UI_FONTS = {  # UI font (OFL) and the KFGQPC Hafs font for hint letters, chips and page numbers
+    'inter.ttf': 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/inter/Inter%5Bopsz,wght%5D.ttf',
+    'kfgqpc_hafs.ttf': 'https://static.qurancdn.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.ttf',
+}
 CACHE = os.path.join(ROOT, '.cache', 'juz30')
 MODEL = os.path.join(ROOT, '.cache', 'models', 'streaming')
 PAGES = range(582, 605)
@@ -94,11 +100,12 @@ def main():
                 groups, norm = groups[4:], norm[4:]
             if len(groups) != len(ws):
                 sys.exit(f'{v["verse_key"]}: {len(groups)} token words vs {len(ws)} mushaf words')
-            verses.append({'key': v['verse_key'], 'surah': s, 'ayah': a, 'page': p})
+            verses.append({'key': v['verse_key'], 'surah': s, 'ayah': a, 'page': p, 'hizb': v['hizb_number']})
             gi = 0
             for w in v['words']:
                 rec = {k: w[k] for k in ('id', 'verse_key', 'position', 'page_number', 'line_number',
                                          'char_type_name', 'code_v2', 'text_uthmani')}
+                rec['hizb'] = v['hizb_number']
                 if w['char_type_name'] == 'word':
                     rec['tokens'] = groups[gi]
                     rec['norm'] = norm[gi]
@@ -132,10 +139,20 @@ def main():
         'words': words,
     }
 
-    os.makedirs(os.path.join(OUT, 'fonts'), exist_ok=True)
+    os.makedirs(os.path.join(RES, 'font'), exist_ok=True)
+    os.makedirs(os.path.join(RES, 'files'), exist_ok=True)
     os.makedirs(os.path.join(OUT, 'wbw'), exist_ok=True)
+    for name, url in UI_FONTS.items():
+        open(os.path.join(RES, 'font', name), 'wb').write(get(url, os.path.join(CACHE, 'fonts', name)))
+    # compose resources' Font() has no variation settings: static Inter instances per weight
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+    for w in (400, 500, 600, 700, 800):
+        f = instancer.instantiateVariableFont(TTFont(os.path.join(RES, 'font', 'inter.ttf')), {'wght': w, 'opsz': 14})
+        f.save(os.path.join(RES, 'font', f'inter_{w}.ttf'))
+    os.remove(os.path.join(RES, 'font', 'inter.ttf'))
     for p in PAGES:
-        open(os.path.join(OUT, 'fonts', f'p{p}.ttf'), 'wb').write(
+        open(os.path.join(RES, 'font', f'p{p}.ttf'), 'wb').write(
             get(f'https://static.qurancdn.com/fonts/quran/hafs/v2/ttf/p{p}.ttf',
                 os.path.join(CACHE, 'fonts', f'p{p}.ttf')))
 
@@ -155,9 +172,9 @@ def main():
     if lead:
         print(f'trimmed lead silence ms: median {int(np.median(lead))}, max {max(lead)}')
 
-    json.dump(out, open(os.path.join(OUT, 'juz30.json'), 'w', encoding='utf-8'), ensure_ascii=False,
+    json.dump(out, open(os.path.join(RES, 'files', 'juz30.json'), 'w', encoding='utf-8'), ensure_ascii=False,
               separators=(',', ':'))
-    print(f'{len(verses)} verses, {len(todo)} words, {len(lines)} header lines -> {OUT}')
+    print(f'{len(verses)} verses, {len(todo)} words, {len(lines)} header lines -> {RES}, {OUT}')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,116 @@
+package app.lisan
+
+import app.lisan.data.Mushaf
+import app.lisan.session.CorrectionMode
+import app.lisan.session.ErrorKind
+import app.lisan.session.RecitationEvent
+import app.lisan.session.Session
+import app.lisan.session.SessionConfig
+import app.lisan.session.WordState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Synthetic CTC frames: one peaky frame per token, blanks between tokens and words. */
+class SessionTest {
+    // vocab: 0..9 letters "▁a".."j", 10 = fatha, 11 = kasra; blank = 12
+    private val vocab = listOf("▁ب", "ت", "▁ث", "ج", "▁ح", "خ", "▁د", "ذ", "▁ر", "ز", "َ", "ِ")
+    private val blank = vocab.size
+    private val V = blank + 1
+
+    /** 3 ayahs: 1:1 = w0 w1 w2, 1:2 = w3 w4 w5 w6, 1:3 = w7 w8 w9 w10 (w9,w10 = w3,w4 repeated phrase). */
+    private val wordTokens = listOf(
+        intArrayOf(0, 1, 10), intArrayOf(2, 3), intArrayOf(4, 5, 11),
+        intArrayOf(6, 7, 10), intArrayOf(8, 9), intArrayOf(0, 3, 11), intArrayOf(2, 5),
+        intArrayOf(4, 1), intArrayOf(8, 7, 10), intArrayOf(6, 7, 10), intArrayOf(8, 9),
+    )
+    private val verse = listOf("1:1", "1:1", "1:1", "1:2", "1:2", "1:2", "1:2", "1:3", "1:3", "1:3", "1:3")
+
+    private fun mushaf(): Mushaf {
+        val pos = HashMap<String, Int>()
+        val ws = wordTokens.indices.joinToString(",") { i ->
+            val p = pos.merge(verse[i], 1, Int::plus)!!
+            """{"id":${100 + i},"verse_key":"${verse[i]}","position":$p,"page_number":1,"line_number":${1 + i / 4},
+               "char_type_name":"word","code_v2":"x","text_uthmani":"w$i","tokens":[${wordTokens[i].joinToString(",")}],
+               "norm":"${wordTokens[i].joinToString("") { vocab[it].replace("▁", "") }}"}"""
+        }
+        return Mushaf("""{"pages":[1],"surahs":[{"id":1,"name_arabic":"x","name":"x","name_id":"x","verses":3}],
+            "header_lines":[],"words":[$ws]}""")
+    }
+
+    private fun frame(tok: Int): FloatArray = FloatArray(V) { -12f }.also { it[tok] = 0f; if (tok != blank) it[blank] = -6f }
+
+    private fun say(vararg ws: IntArray, pauseFrames: Int = 2): List<FloatArray> = buildList {
+        for (w in ws) {
+            for (t in w) { add(frame(t)); add(frame(blank)) }
+            repeat(pauseFrames) { add(frame(blank)) }
+        }
+    }
+
+    private fun w(i: Int) = wordTokens[i]
+
+    private class Run(val session: Session, val events: List<RecitationEvent>)
+
+    private fun run(frames: List<FloatArray>, cfg: SessionConfig = SessionConfig(correction = CorrectionMode.MATI)): Run {
+        val ev = ArrayList<RecitationEvent>()
+        val s = Session(mushaf(), 0..10, vocab, blank, null, cfg) { ev += it }
+        val all = frames + List(10) { frame(blank) }
+        all.forEachIndexed { i, f -> s.onFrame(f, 0, i * 80L, i.toLong()) }
+        return Run(s, ev)
+    }
+
+    @Test fun correctReadingConfirmsEveryWordAndNoErrors() {
+        val r = run(say(*Array(11) { w(it) }))
+        assertTrue(r.session.states.all { it == WordState.REVEALED }, r.session.states.toList().toString())
+        assertTrue(r.events.none { it is RecitationEvent.WordError || it is RecitationEvent.WordSuspect || it is RecitationEvent.WordSkipped })
+    }
+
+    @Test fun skippedWordIsMarked() {
+        val r = run(say(w(0), w(1), w(2), w(3), w(5), w(6), w(7)))
+        assertEquals(WordState.SKIPPED, r.session.states[4])
+        assertEquals(WordState.REVEALED, r.session.states[5])
+        assertTrue(r.events.any { it is RecitationEvent.WordSkipped && it.wordId == "104" })
+    }
+
+    @Test fun substitutedWordIsError() {
+        val r = run(say(w(0), w(1), w(2), intArrayOf(3, 9, 1), w(4), w(5)))
+        assertEquals(WordState.ERROR, r.session.states[3], r.session.states.toList().toString())
+        assertEquals(WordState.REVEALED, r.session.states[4])
+    }
+
+    @Test fun harakatSwapIsErrorInKetatButFineInLancar() {
+        val wrong = intArrayOf(6, 7, 11) // w3 with kasra instead of fatha
+        val frames = say(w(0), w(1), w(2), wrong, w(4), w(5))
+        val ketat = run(frames)
+        assertEquals(WordState.ERROR, ketat.session.states[3])
+        assertTrue(ketat.events.any { it is RecitationEvent.WordError && it.kind == ErrorKind.HARAKAT })
+        val lancar = run(frames, SessionConfig(strict = false, correction = CorrectionMode.MATI))
+        assertEquals(WordState.REVEALED, lancar.session.states[3], lancar.session.states.toList().toString())
+    }
+
+    @Test fun repeatingBackIsNotAnError() {
+        // read to w5, breathe, restart from w3 (start of ayah), continue
+        val r = run(say(w(0), w(1), w(2), w(3), w(4), w(5)) + List(6) { frame(blank) } + say(w(3), w(4), w(5), w(6), w(7)))
+        assertTrue(r.events.none { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }, r.events.toString())
+        assertTrue(r.events.any { it is RecitationEvent.RepeatStarted }, r.events.toString())
+        assertTrue((0..7).all { r.session.states[it] == WordState.REVEALED })
+    }
+
+    @Test fun repeatedPhrasePrefersForward() {
+        // w9 w10 equal w3 w4: reading straight through must not be taken as a repeat
+        val r = run(say(*Array(11) { w(it) }))
+        assertTrue(r.events.none { it is RecitationEvent.RepeatStarted })
+    }
+
+    @Test fun selfCorrectionByRepeat() {
+        val r = run(say(w(0), w(1), w(2), intArrayOf(3, 9, 1), w(4)) + say(w(3), w(4), w(5), w(6)))
+        assertEquals(WordState.SELF_CORRECTED, r.session.states[3], r.events.toString())
+        assertTrue(r.events.any { it is RecitationEvent.SelfCorrected })
+    }
+
+    @Test fun stallGivesHintAfterThreeSeconds() {
+        val r = run(say(w(0), w(1)) + List(40) { frame(blank) })
+        assertEquals(WordState.HINTED, r.session.states[2])
+        assertTrue(r.events.any { it is RecitationEvent.Stall && it.level == 1 })
+    }
+}

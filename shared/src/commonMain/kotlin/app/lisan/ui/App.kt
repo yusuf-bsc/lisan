@@ -1,0 +1,141 @@
+package app.lisan.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import app.lisan.asr.Recognizer
+import app.lisan.data.Mushaf
+import app.lisan.db.LisanDb
+import app.lisan.platform.AudioInput
+import app.lisan.platform.CorrectionPlayer
+import app.lisan.session.CorrectionMode
+import app.lisan.session.Murojaah
+import app.lisan.session.SessionConfig
+import app.lisan.session.Summary
+
+/** Platform pieces the shared app needs (androidApp builds this). */
+class AppDeps(
+    val mushaf: Mushaf,
+    val input: AudioInput,
+    val player: CorrectionPlayer,
+    val db: LisanDb,
+    val hasMic: () -> Boolean,
+    val requestMic: (onResult: (Boolean) -> Unit) -> Unit,
+    /** Copies the model out of the APK, loads it and warms it up. Runs off the main thread. */
+    val prepare: suspend (onProgress: (Float) -> Unit) -> Recognizer,
+    val vibrate: () -> Unit,
+    val wallClockMs: () -> Long,
+    val localHour: () -> Double,
+    /** Local calendar day (days since 1970-01-01) of a wall-clock time. */
+    val localEpochDay: (wallMs: Long) -> Long,
+    val reducedMotion: () -> Boolean,
+)
+
+data class Settings(
+    val correction: CorrectionMode = CorrectionMode.LANGSUNG,
+    val volume: Float = 0.8f,
+    val strict: Boolean = true,
+    val hideAyahNumbers: Boolean = true,
+    val vibrate: Boolean = true,
+    val textScale: Float = 1f,
+    val chunkMs: Int = 160,
+    val fixedSky: Int = -1,     // -1 follows the prayer time, otherwise index into Sky.entries
+    val onboarded: Boolean = false,
+) {
+    fun session() = SessionConfig(strict = strict, correction = correction, volume = volume)
+
+    companion object {
+        fun load(db: LisanDb): Settings {
+            val q = db.lisanQueries
+            fun g(k: String) = q.getSetting(k).executeAsOneOrNull()
+            val d = Settings()
+            return Settings(
+                correction = g("correction")?.let { CorrectionMode.valueOf(it) } ?: d.correction,
+                volume = g("volume")?.toFloat() ?: d.volume,
+                strict = g("strict")?.toBoolean() ?: d.strict,
+                hideAyahNumbers = g("hideAyahNumbers")?.toBoolean() ?: d.hideAyahNumbers,
+                vibrate = g("vibrate")?.toBoolean() ?: d.vibrate,
+                textScale = g("textScale")?.toFloat() ?: d.textScale,
+                chunkMs = g("chunkMs")?.toInt() ?: d.chunkMs,
+                fixedSky = g("fixedSky")?.toInt() ?: d.fixedSky,
+                onboarded = g("onboarded")?.toBoolean() ?: d.onboarded,
+            )
+        }
+    }
+
+    fun save(db: LisanDb) {
+        val q = db.lisanQueries
+        q.transaction {
+            q.putSetting("correction", correction.name); q.putSetting("volume", volume.toString())
+            q.putSetting("strict", strict.toString()); q.putSetting("hideAyahNumbers", hideAyahNumbers.toString())
+            q.putSetting("vibrate", vibrate.toString()); q.putSetting("textScale", textScale.toString())
+            q.putSetting("chunkMs", chunkMs.toString()); q.putSetting("fixedSky", fixedSky.toString())
+            q.putSetting("onboarded", onboarded.toString())
+        }
+    }
+}
+
+sealed interface Screen {
+    data object Onboarding : Screen
+    data object Home : Screen
+    data class Reading(val m: Murojaah) : Screen
+    data class Result(val s: Summary, val range: IntRange) : Screen
+    data object SettingsScreen : Screen
+    data object About : Screen
+}
+
+class AppState(val deps: AppDeps) {
+    var settings by mutableStateOf(Settings.load(deps.db))
+    var screen: Screen by mutableStateOf(if (settings.onboarded) Screen.Home else Screen.Onboarding)
+    var recognizer: Recognizer? by mutableStateOf(null)
+    var prepareProgress by mutableStateOf(0f)
+    var prepareError: String? by mutableStateOf(null)
+    var rangeSheet by mutableStateOf(false)
+    var debugOverlay by mutableStateOf(false)
+
+    fun update(s: Settings) { settings = s; s.save(deps.db) }
+
+    fun saveSession(sum: Summary, range: IntRange) {
+        val q = deps.db.lisanQueries
+        q.transaction {
+            q.insertSession(deps.wallClockMs(), sum.label, range.first.toLong(), range.last.toLong(), sum.wordsRead.toLong(),
+                sum.errors.size.toLong(), sum.hints.toLong(), sum.score.toLong())
+            val id = q.lastId().executeAsOne()
+            for (e in sum.errors) q.insertError(id, e.word.toLong(), deps.mushaf.words[e.word].page.toLong(), e.kind)
+        }
+    }
+}
+
+@Composable
+fun LisanApp(deps: AppDeps) {
+    val app = remember { AppState(deps) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        when (val s = app.screen) {
+            Screen.Onboarding -> OnboardingScreen(app)
+            Screen.Home -> HomeScreen(app, scope)
+            is Screen.Reading -> MurojaahScreen(app, s.m)
+            is Screen.Result -> SummaryScreen(app, s.s, s.range, scope)
+            Screen.SettingsScreen -> SettingsScreen(app)
+            Screen.About -> AboutScreen(app)
+        }
+        if (app.rangeSheet) RangeSheet(app, scope)
+    }
+}
+
+/** Starts a run over [range] (word indices) once the recognizer is ready. */
+fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
+    val rec = recognizer ?: return
+    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(),
+        chunkSamples = settings.chunkMs * 16, scope = scope)
+    screen = Screen.Reading(m)
+    rangeSheet = false
+}
+

@@ -34,3 +34,5 @@ build/
 local.properties
 *.jks
 *.keystore
+shared/src/commonMain/composeResources/font/
+shared/src/commonMain/composeResources/files/juz30.json
