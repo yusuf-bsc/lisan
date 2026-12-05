@@ -37,3 +37,9 @@ kredensial:
 - **Audio per kata Quran.com: syarat redistribusi di dalam APK belum terverifikasi.** Ini dicatat di
   `docs/STATUS.md` sebagai hal yang harus dikonfirmasi pemilik produk sebelum upload ke GitHub Releases.
 - Model: CC-BY-NC-4.0, cocok dengan Lisan yang gratis. Atribusi di Tentang dan README.
+
+## Hasil (2026-12-05)
+
+- 564 ayat, 2.308 kata, 74 baris kepala surat/basmalah (37 surat). Semua 15 baris di 23 halaman terjelaskan.
+- Hening depan yang dipangkas: median 80 ms, maksimum 560 ms.
+- Ukuran aset: `juz30.json` 588 KB, font 6,7 MB, audio Opus 18 MB.
