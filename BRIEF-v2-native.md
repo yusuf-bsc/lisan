@@ -14,7 +14,10 @@
 - **Semua yang tertulis di brief ini wajib.** Selain itu, jangan menambah fitur atau abstraksi yang tidak diminta.
 - Kerjakan di branch `native-m1` dengan **commit per langkah**. Jangan push.
 - Di akhir sesi tulis `docs/STATUS.md`: apa yang jalan, apa yang belum, angka terukur, langkah berikutnya, dan daftar uji yang harus saya lakukan dengan membaca sungguhan.
-- HP uji: Samsung A52 (Snapdragon 720G), tersambung lewat adb.
+- HP uji acuan: **Samsung Galaxy Note 9 (SM-N960F, Exynos 9810, Android 10)**, tersambung lewat adb. Note 9 menggantikan A52 (keputusan pemilik produk, 2026-12-05). Setiap kali brief ini menyebut "A52", artinya Note 9.
+  - Kriteria lolos/gagal §3 berlaku untuk Note 9.
+  - Semua angka diberi label "Note 9" dan tidak dibandingkan langsung dengan angka A52 di M0.
+  - `minSdk` 29: semua API audio dan media harus jalan di Android 10.
 
 ## 1. Keputusan yang sudah dikunci
 
