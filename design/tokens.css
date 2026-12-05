@@ -1,0 +1,331 @@
+/* Lisan · design tokens
+ * Dibangkitkan dari tokens.json (sumber utama). Nilai diambil dari file desain Lisan Murojaah.figcraft.
+ * Mushaf RTL, UI LTR. Lihat HANDOFF.md.
+ */
+
+:root {
+  /* Warna */
+  --color-bg-reading: #000000;
+  --color-bg-screen: #000000;
+  --color-surface-1: #111113;
+  --color-surface-2: #1C1C1E;
+  --color-surface-3: #2C2C2E;
+  --color-border-subtle: #2C2C2E;
+  --color-border-strong: #3A3A3C;
+  --color-border-frame: #6A6A6E;
+  --color-text-primary: #ECE7DC;
+  --color-text-secondary: #A1A1A6;
+  --color-text-muted: #8A8A8E;
+  --color-text-white: #FFFFFF;
+  --color-accent-base: #1FB57A;
+  --color-accent-text: #3DD68C;
+  --color-accent-on: #04120C;
+  --color-accent-soft: rgba(31, 181, 122, 0.12);
+  --color-accent-soft-border: rgba(31, 181, 122, 0.40);
+  --color-danger-base: #FF5A5F;
+  --color-danger-soft: #FF8A8E;
+  --color-danger-surface: #2A1215;
+  --color-danger-border: rgba(255, 90, 95, 0.40);
+  --color-danger-word-bg: rgba(255, 90, 95, 0.12);
+  --color-warning-base: #F5C451;
+  --color-warning-surface: #3B2F0C;
+  --color-warning-text: #FBE7B0;
+  --color-warning-on: #1A1405;
+  --color-warning-border: rgba(245, 196, 81, 0.35);
+  --color-teal-base: #3DD6B5;
+  --color-teal-toast-surface: #0E2A22;
+  --color-teal-toast-border: rgba(61, 214, 181, 0.40);
+  --color-score-done: #6FF0CF;
+  --color-card-active-bg: #F4F1EA;
+  --color-card-active-title: #111113;
+  --color-card-active-meta: #55555A;
+  --color-sheet-scrim-home: rgba(11, 11, 12, 0.60);
+  --color-sheet-scrim-onboarding: rgba(11, 11, 12, 0.70);
+  --color-sheet-handle: rgba(255, 255, 255, 0.30);
+  --color-word-hidden-bar: #1C1C1E;
+  --color-word-skipped-border: #5A5A5E;
+  --color-word-position-marker: #C7C7CC;
+  --color-quran-text: #ECE7DC;
+  --color-quran-ornament: #8A8A8E;
+  --color-quran-header-frame-outer: #6A6A6E;
+  --color-quran-header-frame-inner: #3A3A3C;
+  --color-quran-header-fill: rgba(236, 231, 220, 0.03);
+
+  /* Langit per waktu salat (layar depan) */
+  --sky-subuh-gradient: linear-gradient(180deg, #16224D 0%, #3B3470 27.9%, #7D5E9E 62%);
+  --sky-subuh-text: #FFFFFF;
+  --sky-subuh-text-soft: rgba(255, 255, 255, 0.85);
+  --sky-subuh-pill-bg: #FFFFFF;
+  --sky-subuh-pill-text: #221C4A;
+  --sky-subuh-halo: radial-gradient(circle, rgba(243, 235, 211, 0.40), rgba(243, 235, 211, 0));
+  --sky-subuh-masjid: #221C4A;
+  --sky-subuh-celestial: #F3EBD3;
+  --sky-zhuhur-gradient: linear-gradient(180deg, #5FA8E8 0%, #9ACDF2 27.9%, #D6ECF8 62%);
+  --sky-zhuhur-text: #0D1B2E;
+  --sky-zhuhur-text-soft: rgba(13, 27, 46, 0.85);
+  --sky-zhuhur-pill-bg: #0D1B2E;
+  --sky-zhuhur-pill-text: #FFFFFF;
+  --sky-zhuhur-halo: radial-gradient(circle, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  --sky-zhuhur-masjid: #78AEDA;
+  --sky-zhuhur-celestial: #FFF6D8;
+  --sky-ashar-gradient: linear-gradient(180deg, #F7A65A 0%, #EE7A55 27.9%, #E26A5A 62%);
+  --sky-ashar-text: #2A0F08;
+  --sky-ashar-text-soft: rgba(42, 15, 8, 0.85);
+  --sky-ashar-pill-bg: #2A0F08;
+  --sky-ashar-pill-text: #FFE6B8;
+  --sky-ashar-halo: radial-gradient(circle, rgba(255, 230, 184, 0.50), rgba(255, 230, 184, 0));
+  --sky-ashar-masjid: #B8434F;
+  --sky-ashar-celestial: #FFE6B8;
+  --sky-maghrib-gradient: linear-gradient(180deg, #2E1A57 0%, #6E2D7E 27.9%, #C04A86 62%);
+  --sky-maghrib-text: #FFFFFF;
+  --sky-maghrib-text-soft: rgba(255, 255, 255, 0.85);
+  --sky-maghrib-pill-bg: #FFFFFF;
+  --sky-maghrib-pill-text: #4A1F5E;
+  --sky-maghrib-halo: radial-gradient(circle, rgba(255, 179, 138, 0.50), rgba(255, 179, 138, 0));
+  --sky-maghrib-masjid: #4A1F5E;
+  --sky-maghrib-celestial: #FFB38A;
+  --sky-isya-gradient: linear-gradient(180deg, #040917 0%, #0B1533 27.9%, #16264F 62%);
+  --sky-isya-text: #FFFFFF;
+  --sky-isya-text-soft: rgba(255, 255, 255, 0.85);
+  --sky-isya-pill-bg: #FFFFFF;
+  --sky-isya-pill-text: #0B1533;
+  --sky-isya-halo: radial-gradient(circle, rgba(243, 235, 211, 0.35), rgba(243, 235, 211, 0));
+  --sky-isya-masjid: #060C1E;
+  --sky-isya-celestial: #F3EBD3;
+
+  /* Font */
+  --font-ui: 'Inter', system-ui, sans-serif;
+  --font-quran: 'KFGQPC Uthmanic Script HAFS';
+  --font-page-number: 'Noto Naskh Arabic';
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* Skala teks: ukuran / tinggi baris / jarak huruf */
+  --type-ui-display-size: 56px;
+  --type-ui-display-line-height: normal;
+  --type-ui-display-weight: 800;
+  --type-ui-display-letter-spacing: -2px;
+  --type-ui-hero-size: 44px;
+  --type-ui-hero-line-height: 48px;
+  --type-ui-hero-weight: 800;
+  --type-ui-hero-letter-spacing: -0.8px;
+  --type-ui-title-size: 24px;
+  --type-ui-title-line-height: normal;
+  --type-ui-title-weight: 700;
+  --type-ui-sheet-title-size: 20px;
+  --type-ui-sheet-title-line-height: normal;
+  --type-ui-sheet-title-weight: 700;
+  --type-ui-target-size: 17px;
+  --type-ui-target-line-height: normal;
+  --type-ui-target-weight: 600;
+  --type-ui-body-lg-size: 16px;
+  --type-ui-body-lg-line-height: 24px;
+  --type-ui-body-lg-weight: 400;
+  --type-ui-button-size: 16px;
+  --type-ui-button-line-height: normal;
+  --type-ui-button-weight: 600;
+  --type-ui-list-title-size: 16px;
+  --type-ui-list-title-line-height: normal;
+  --type-ui-list-title-weight: 500;
+  --type-ui-greeting-size: 15px;
+  --type-ui-greeting-line-height: normal;
+  --type-ui-greeting-weight: 500;
+  --type-ui-button-secondary-size: 15px;
+  --type-ui-button-secondary-line-height: normal;
+  --type-ui-button-secondary-weight: 600;
+  --type-ui-body-size: 14px;
+  --type-ui-body-line-height: normal;
+  --type-ui-body-weight: 400;
+  --type-ui-body-medium-size: 14px;
+  --type-ui-body-medium-line-height: normal;
+  --type-ui-body-medium-weight: 500;
+  --type-ui-label-size: 13px;
+  --type-ui-label-line-height: normal;
+  --type-ui-label-weight: 500;
+  --type-ui-label-strong-size: 13px;
+  --type-ui-label-strong-line-height: normal;
+  --type-ui-label-strong-weight: 600;
+  --type-ui-caption-size: 13px;
+  --type-ui-caption-line-height: 18px;
+  --type-ui-caption-weight: 400;
+  --type-ui-control-size: 12px;
+  --type-ui-control-line-height: normal;
+  --type-ui-control-weight: 500;
+  --type-quran-mushaf-size: 19px;
+  --type-quran-mushaf-line-height: 30px;
+  --type-quran-mushaf-weight: 400;
+  --type-quran-mushaf-line-pitch: 37px;
+  --type-quran-surah-name-size: 18px;
+  --type-quran-surah-name-line-height: 28px;
+  --type-quran-surah-name-weight: 400;
+  --type-quran-ornament-size: 18px;
+  --type-quran-ornament-line-height: 30px;
+  --type-quran-ornament-weight: 400;
+  --type-quran-summary-word-size: 22px;
+  --type-quran-summary-word-line-height: 34px;
+  --type-quran-summary-word-weight: 400;
+  --type-quran-chip-arabic-size: 19px;
+  --type-quran-chip-arabic-line-height: 26px;
+  --type-quran-chip-arabic-weight: 400;
+  --type-quran-chip-phrase-size: 17px;
+  --type-quran-chip-phrase-line-height: 26px;
+  --type-quran-chip-phrase-weight: 400;
+  --type-quran-hizb-margin-size: 13px;
+  --type-quran-hizb-margin-line-height: 22px;
+  --type-quran-hizb-margin-weight: 400;
+  --type-quran-page-number-size: 14px;
+  --type-quran-page-number-line-height: normal;
+  --type-quran-page-number-weight: 400;
+
+  /* Radius */
+  --radius-line: 1px;
+  --radius-word: 6px;
+  --radius-pill: 8px;
+  --radius-tab: 9px;
+  --radius-chip: 10px;
+  --radius-input: 12px;
+  --radius-banner: 12px;
+  --radius-button: 14px;
+  --radius-toast: 14px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+  --radius-full: 9999px;
+
+  /* Jarak */
+  --space-0: 0px;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+
+  /* Ukuran */
+  --size-screen-padding: 16px;
+  --size-mushaf-width: 358px;
+  --size-mushaf-line-pitch: 37px;
+  --size-mushaf-lines: 15px;
+  --size-tap-min: 44px;
+  --size-icon: 24px;
+  --size-icon-stroke: 2px;
+  --size-mic-button: 72px;
+  --size-mic-ring-inner: 88px;
+  --size-mic-ring-outer: 104px;
+  --size-button-primary: 52px;
+  --size-button-secondary: 48px;
+  --size-button-tertiary: 44px;
+  --size-list-row: 56px;
+  --size-card-active: 76px;
+  --size-card-row: 56px;
+  --size-header: 36px;
+  --size-controls: 112px;
+  --size-progress-bar: 8px;
+
+  /* Efek */
+  --effect-sheet-blur: blur(28px);
+  --effect-glow-hinted: 0 0 12px rgba(31, 181, 122, 0.40);
+  --effect-glow-correcting: 0 0 12px rgba(31, 181, 122, 0.50);
+  --effect-glow-mic-small: 0 0 6px rgba(31, 181, 122, 0.50);
+
+  /* Penanda posisi baca (lapisan, bukan state) */
+  --reading-position-color: #C7C7CC;
+  --reading-position-thickness: 1.5px;
+  --reading-position-inset: 3px;
+  --reading-position-bottom: 2.5px;
+}
+
+/* ---------------------------------------------------------------
+ * Referensi gaya kata mushaf (state dari penyelaras).
+ * Satu kata = satu elemen: <span class="word" data-word-id="…" data-state="…">
+ * Mushaf memakai arah dari platform: <div class="mushaf" dir="rtl">.
+ * Jangan membalik urutan data kata; biarkan dir="rtl" yang menyusunnya.
+ * ------------------------------------------------------------- */
+.mushaf {
+  direction: rtl;
+  color: var(--color-quran-text);
+  font-family: var(--font-quran);
+  font-size: var(--type-quran-mushaf-size);
+  line-height: var(--type-quran-mushaf-line-height);
+}
+.mushaf-line {
+  display: flex;
+  justify-content: space-between; /* baris rata penuh seperti cetakan */
+  align-items: center;
+  height: var(--size-mushaf-line-pitch);
+}
+.word {
+  position: relative;
+  padding: 3px 1px 4px;
+  border-radius: var(--radius-word);
+  color: var(--color-quran-text);
+}
+.word[data-state="hidden"],
+.word[data-state="hinted"],
+.word[data-state="skipped"] { color: transparent; }
+.word[data-state="hidden"]::before,
+.word[data-state="hinted"]::before {
+  content: "";
+  position: absolute;
+  inset: 8px 2px 8px 2px;
+  border-radius: var(--radius-word);
+  background: var(--color-word-hidden-bar);
+}
+.word[data-state="hinted"]::before {
+  box-shadow: var(--effect-glow-hinted);
+  outline: 1px solid rgba(31, 181, 122, 0.50);
+}
+/* Huruf awal (petunjuk tingkat 1): overlay teks Unicode di sisi awal kata (kanan, karena RTL) */
+.word[data-state="hinted"] .initial {
+  position: absolute;
+  inset-inline-start: 1px;
+  color: var(--color-quran-text);
+}
+.word[data-state="suspect"] {
+  text-decoration: underline wavy var(--color-warning-base);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+.word[data-state="error"] {
+  color: var(--color-danger-base);
+  background: var(--color-danger-word-bg);
+}
+.word[data-state="skipped"] {
+  border: 1.5px dashed var(--color-word-skipped-border);
+}
+.word[data-state="self_corrected"] {
+  border-bottom: 2.5px solid var(--color-teal-base);
+  border-radius: 0;
+}
+.word[data-state="correcting"] {
+  color: var(--color-text-white);
+  background: rgba(31, 181, 122, 0.18);
+  outline: 1px solid rgba(31, 181, 122, 0.60);
+  box-shadow: var(--effect-glow-correcting);
+}
+.word[data-state="corrected_after_listen"] {
+  text-decoration: underline dotted var(--color-teal-base);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+/* Penanda posisi baca: lapisan terpisah, bisa menempel di kata dengan state apa pun */
+.reading-position {
+  position: absolute;
+  inset-inline: var(--reading-position-inset);
+  bottom: var(--reading-position-bottom);
+  height: var(--reading-position-thickness);
+  border-radius: var(--radius-line);
+  background: var(--reading-position-color);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-ring { animation: none; }
+}

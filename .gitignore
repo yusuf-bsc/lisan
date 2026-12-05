@@ -1,0 +1,20 @@
+# rahasia
+.env
+.env.*
+!.env.example
+
+# dependensi & build
+node_modules/
+dist/
+target/
+pkg/
+.vercel/
+
+# model & data besar hasil unduhan (diunduh ulang lewat skrip)
+models/*.onnx
+.cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
