@@ -84,10 +84,10 @@ def text(ids):
     return ''.join(VOCAB[i] for i in ids).replace('▁', ' ').strip()
 
 
-def session(threads=4):
+def session(threads=4, name='fastconformer_quran_streaming_int8.onnx'):
     o = ort.SessionOptions()
     o.intra_op_num_threads = threads
-    return ort.InferenceSession(os.path.join(M, 'fastconformer_quran_streaming_int8.onnx'), o,
+    return ort.InferenceSession(os.path.join(M, name), o,
                                 providers=['CPUExecutionProvider'])
 
 

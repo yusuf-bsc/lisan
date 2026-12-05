@@ -62,8 +62,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** From the Note 9 benchmark (docs/M0-laporan.md, "Native"). */
+        /** Note 9 benchmark (docs/M0-laporan.md, "Native Note 9"): 4 threads; 560 ms is the only chunk within budget. */
         const val THREADS = 4
-        const val CHUNK = 2560
+        const val CHUNK = 8960
     }
 }

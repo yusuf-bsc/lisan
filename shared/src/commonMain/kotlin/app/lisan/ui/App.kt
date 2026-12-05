@@ -45,7 +45,7 @@ data class Settings(
     val hideAyahNumbers: Boolean = true,
     val vibrate: Boolean = true,
     val textScale: Float = 1f,
-    val chunkMs: Int = 160,
+    val chunkMs: Int = 560, // Note 9: 160/320 ms exceed the 60% budget (docs/M0-laporan.md)
     val fixedSky: Int = -1,     // -1 follows the prayer time, otherwise index into Sky.entries
     val onboarded: Boolean = false,
 ) {

@@ -214,7 +214,7 @@ class AlignConfig(
     val repeatPenalty: Float = 6f,
     val repeatBack: Int = 7,
     val fillerEnter: Float = 4f,
-    val fillerFrame: Float = 2.5f,
+    val fillerFrame: Float = 4f, // HarnessTest: recall 96%, false alarm 3.2% at 560 ms chunks
     val fillerBlank: Float = 3f,
     val beam: Float = 40f,
 )

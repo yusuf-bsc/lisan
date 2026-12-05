@@ -1,0 +1,149 @@
+package app.lisan
+
+import app.lisan.align.AlignConfig
+import app.lisan.data.Mushaf
+import app.lisan.platform.CorrectionPlayer
+import app.lisan.session.CorrectionMode
+import app.lisan.session.RecitationEvent
+import app.lisan.session.Session
+import app.lisan.session.SessionConfig
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.ceil
+import kotlin.test.Test
+
+/**
+ * §8 harness over .cache/harness (tools/make_harness.py). Prints recall per mistake type, false alarms on words read
+ * correctly, corrections triggered by repeats, and detection latency as it would be on the phone
+ * (event frame -> its 560 ms chunk is complete -> +INFER_MS inference, Note 9 p50).
+ */
+class HarnessTest {
+    private val dir = File("../.cache/harness")
+    private val modelDir = File("../.cache/models/streaming")
+    private val CHUNK_MS = 560
+    private val INFER_MS = 129
+
+    private class FakePlayer : CorrectionPlayer {
+        var plays = 0
+        override fun preload(keys: Collection<String>) {}
+        override fun play(keys: List<String>, volume: Float, onEnd: (Long) -> Unit): Boolean { plays++; onEnd(0); return true }
+        override fun playRecording(pcm16k: ShortArray, from: Int, to: Int) {}
+        override fun stop(fadeMs: Int) {}
+        override val playing = false
+        override fun isHighLatencyRoute() = false
+    }
+
+    class Result(val name: String) {
+        val recall = HashMap<String, IntArray>()   // kind -> [hit, total]
+        var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0; var repeatZone = 0
+        var repeatCases = 0; var repeatCorrections = 0
+        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>()
+        fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
+        fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
+        override fun toString() = buildString {
+            append("$name | ")
+            for ((k, v) in recall.toSortedMap()) append("$k ${v[0]}/${v[1]} (${100 * v[0] / maxOf(1, v[1])}%)  ")
+            append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
+            append(" (kata pertama $faFirst)")
+            append(" | ulangan→koreksi $repeatCorrections/$repeatCases, di bagian yang diulang $repeatZone")
+            append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
+        }
+        val score get() = recall.filterKeys { it != "jump" }.values.sumOf { it[0].toDouble() / maxOf(1, it[1]) } - 3.0 * faError / maxOf(1, okWords)
+    }
+
+    private fun run(cfg: SessionConfig, name: String, mushaf: Mushaf, vocab: List<String>, cases: List<kotlinx.serialization.json.JsonObject>): Result {
+        val res = Result(name)
+        val blank = vocab.size
+        for (c in cases) {
+            val kind = c["kind"]!!.jsonPrimitive.content
+            val r = c["range"]!!.jsonArray.map { it.jsonPrimitive.int }
+            val frames = c["frames"]!!.jsonPrimitive.int
+            val labels = c["labels"]!!.jsonObject
+            val seq = c["seq"]!!.jsonArray.map { it.jsonPrimitive.int }
+            val ends = c["ends"]!!.jsonArray.map { it.jsonPrimitive.intOrNull }
+            val bytes = File(dir, "%03d.bin".format(c["id"]!!.jsonPrimitive.int)).readBytes()
+            val fb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+            val lp = FloatArray(fb.remaining()).also { fb.get(it) }
+            val events = ArrayList<RecitationEvent>()
+            val player = FakePlayer()
+            val s = Session(mushaf, r[0]..r[1], vocab, blank, player, cfg) { events += it }
+            for (f in 0 until frames) s.onFrame(lp, f * (blank + 1), (f + 1) * 80L, 0L)
+            fun avail(t: Long) = (ceil(t / CHUNK_MS.toDouble()) * CHUNK_MS).toLong() + INFER_MS
+            val flaggedErr = events.filter { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }.map {
+                if (it is RecitationEvent.WordError) it.wordId else (it as RecitationEvent.WordSkipped).wordId }.toSet()
+            val flaggedSus = events.filterIsInstance<RecitationEvent.WordSuspect>().map { it.wordId }.toSet()
+            val labeled = labels.keys.filter { it.toIntOrNull() != null }.map { it.toInt() }.toSet()
+            // false alarms over words actually recited correctly
+            for (w in seq.filter { it >= 0 && it in r[0]..r[1] && it !in labeled }.toSet()) {
+                res.okWords++
+                if (mushaf.words[w].id in flaggedErr) { res.faError++; if (w == r[0]) res.faFirst++ }
+                if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
+            }
+            when (kind) {
+                "skip", "subst" -> for (w in labeled) {
+                    val id = mushaf.words[w].id
+                    res.hit(kind, id in flaggedErr)
+                    // deviation starts when the previous word ends
+                    val prevIdx = seq.indexOfFirst { it == w - 1 }
+                    val dev = if (prevIdx >= 0) ends[prevIdx]?.toLong() else null
+                    if (dev != null) {
+                        events.firstOrNull { (it is RecitationEvent.WordSuspect && it.wordId == id) }?.let { res.latSuspect += avail(it.t) - dev }
+                        events.firstOrNull { (it is RecitationEvent.WordError && it.wordId == id) || (it is RecitationEvent.WordSkipped && it.wordId == id) }
+                            ?.let { res.latError += avail(it.t) - dev }
+                    }
+                }
+                "jump" -> {
+                    val to = labels["jump_to"]!!.jsonPrimitive.int
+                    res.hit("jump", events.any { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 })
+                }
+                "repeat" -> {
+                    res.repeatCases++
+                    // corrections aimed at words that were read twice (the repeated stretch itself)
+                    val twice = seq.filter { it >= 0 }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+                    if (twice.any { mushaf.words[it].id in flaggedErr }) res.repeatZone++
+                    if (player.plays > 0) {
+                        res.repeatCorrections++
+                        if (File(dir, "DEBUG").exists() && res.repeatCorrections <= 4) {
+                            println("REPEAT FAIL case ${c["id"]}: said ${seq.map { if (it < 0) "|" else (it - r[0]).toString() }}")
+                            events.filter { it !is RecitationEvent.WordConfirmed }.forEach { e ->
+                                println("   $e".replace(Regex("wordId=([0-9]+)")) { m -> "w=" + (mushaf.indexOf[m.groupValues[1]]!! - r[0]) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return res
+    }
+
+    @Test fun harness() {
+        val cf = File(dir, "cases.json")
+        if (!cf.exists() || !modelDir.exists()) { println("skip: run tools/make_harness.py first"); return }
+        val mushaf = Mushaf(File("src/commonMain/composeResources/files/juz30.json").readText())
+        val vocab = Json.parseToJsonElement(File(modelDir, "quran_ctc_tokens.json").readText()).jsonObject["tokens"]!!
+            .jsonArray.map { it.jsonPrimitive.content }.take(1024)
+        val cases = Json.parseToJsonElement(cf.readText()).jsonArray.map { it.jsonObject }
+        val out = StringBuilder()
+        val results = ArrayList<Result>()
+        val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
+        val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "default") else buildList {
+            for (ok in listOf(-1.5f, -2.5f, -4f)) for (err in listOf(-4f, -6f, -9f)) for (ff in listOf(1.5f, 2.5f, 4f)) {
+                if (err > ok) continue
+                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = ok, suspectScore = ok, errorScore = err,
+                    align = AlignConfig(fillerFrame = ff)) to "ok=$ok err=$err filler=$ff")
+            }
+        }
+        for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }
+        val best = results.maxBy { it.score }
+        out.appendLine("BEST: $best")
+        File(dir, "report.txt").writeText(out.toString())
+        println(out)
+    }
+}

@@ -1,4 +1,7 @@
-"""Streaming model bundle -> .cache/models/streaming (sha256-checked) -> androidApp assets/model.
+"""Streaming model bundle -> .cache/models/streaming (sha256-checked) -> re-quantized -> androidApp assets/model.
+
+The APK ships fastconformer_quran_streaming_int8mm.onnx: the official fp32 model re-quantized with int8 MatMul
+only (tools/requantize.py, docs/ADR/0005-model-requantize.md).
 
     tools/.venv/Scripts/python tools/fetch_model.py
 """
@@ -8,8 +11,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, '.cache', 'models', 'streaming')
 OUT = os.path.join(ROOT, 'androidApp', 'src', 'main', 'assets', 'model')
 BASE = 'https://huggingface.co/yousifgamalo/quran-asr-onnx/resolve/main/streaming/'
-FILES = ['fastconformer_quran_streaming_int8.onnx', 'streaming_config.json', 'mel_basis_80x257.bin',
+FILES = ['fastconformer_quran_streaming_fp32.onnx', 'streaming_config.json', 'mel_basis_80x257.bin',
          'quran_ctc_tokens.json']
+SHIPPED = 'fastconformer_quran_streaming_int8mm.onnx'
 
 os.makedirs(CACHE, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
@@ -25,5 +29,14 @@ for f in FILES:
     h = hashlib.sha256(open(p, 'rb').read()).hexdigest()
     if h != sums[f]:
         raise SystemExit(f'{f}: sha256 mismatch ({h})')
-    shutil.copy(p, os.path.join(OUT, f))
+    if not f.endswith('.onnx'):
+        shutil.copy(p, os.path.join(OUT, f))
     print('ok', f)
+if not os.path.exists(os.path.join(CACHE, SHIPPED)):
+    import subprocess, sys
+    subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'requantize.py')])
+shutil.copy(os.path.join(CACHE, SHIPPED), os.path.join(OUT, SHIPPED))
+for old in os.listdir(OUT):
+    if old.endswith('.onnx') and old != SHIPPED:
+        os.remove(os.path.join(OUT, old))
+print('ok', SHIPPED)

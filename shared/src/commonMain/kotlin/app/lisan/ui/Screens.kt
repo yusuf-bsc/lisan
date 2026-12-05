@@ -327,7 +327,7 @@ fun AboutScreen(app: AppState) {
             Para(PRACTICE_NOTE)
             Para("Privasi: semua pengenalan suara berjalan di HP ini. Suara tidak dikirim ke mana pun. Rekaman sesi hanya disimpan sementara untuk tombol \"Bacaanmu\" di ringkasan, lalu dihapus.")
             Head("Atribusi")
-            Para("Model pengenal suara: Tilawi Quran ASR FastConformer streaming (yousifgamalo/quran-asr-onnx), lisensi CC BY-NC 4.0. Dipakai tanpa perubahan, untuk aplikasi nirlaba.")
+            Para("Model pengenal suara: Tilawi Quran ASR FastConformer streaming (yousifgamalo/quran-asr-onnx), lisensi CC BY-NC 4.0. Perubahan: model fp32 resmi dikuantisasi ulang (hanya MatMul ke int8) supaya lebih cepat di HP. Dipakai untuk aplikasi nirlaba.")
             Para("Teks dan tata letak mushaf, nomor halaman, dan audio per kata: Quran.com / Quran Foundation (api.quran.com, audio.qurancdn.com). Teks Utsmani untuk model: Tanzil.")
             Para("Font mushaf QCF V2 dan KFGQPC Uthmanic Script HAFS: King Fahd Glorious Qur'an Printing Complex.")
             Para("Font antarmuka Inter: Rasmus Andersson, SIL Open Font License 1.1.")

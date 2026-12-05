@@ -14,10 +14,10 @@ class SessionConfig(
     val strict: Boolean = true,
     val correction: CorrectionMode = CorrectionMode.LANGSUNG,
     val volume: Float = 0.8f,
-    // word score = worst token's (log p expected − log p best); 0 is clean. Tuned by the harness (§8).
-    val okScore: Float = -2.5f,
-    val suspectScore: Float = -2.5f,
-    val errorScore: Float = -6f,
+    // word score = worst token's (log p expected − log p best); 0 is clean. Tuned by HarnessTest (§8, docs/STATUS.md).
+    val okScore: Float = -4f,
+    val suspectScore: Float = -4f,
+    val errorScore: Float = -9f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,

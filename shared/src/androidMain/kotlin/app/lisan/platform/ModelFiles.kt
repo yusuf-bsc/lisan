@@ -6,11 +6,12 @@ import java.io.File
 
 /** ORT needs a file path: the bundled model is copied out of the APK once (shown as "persiapan" in onboarding). */
 object ModelFiles {
-    const val MODEL = "fastconformer_quran_streaming_int8.onnx"
+    const val MODEL = "fastconformer_quran_streaming_int8mm.onnx" // re-quantized, docs/ADR/0005
 
     fun ensure(context: Context, onProgress: (Float) -> Unit = {}): File {
         val dir = File(context.filesDir, "model").apply { mkdirs() }
         val dst = File(dir, MODEL)
+        dir.listFiles { f -> f.name != MODEL && !f.name.startsWith("$MODEL.") }?.forEach { it.delete() } // older model versions
         val total = context.assets.openFd("model/$MODEL").use { it.length }
         if (dst.length() == total) { onProgress(1f); return dst }
         val tmp = File(dir, "$MODEL.part")
