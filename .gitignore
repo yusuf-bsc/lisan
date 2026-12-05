@@ -20,7 +20,6 @@ Thumbs.db
 .vscode/
 
 # M0: runtime ORT, model, audio uji, hasil ukur mentah (dibuat ulang lewat skrip)
-public/ort/
 public/models/
 public/bench-audio/
 tools/.venv/

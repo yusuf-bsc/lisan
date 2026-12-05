@@ -4,15 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node tools/copy-ort.mjs",
     "dev": "vite",
-    "prebuild": "node tools/copy-ort.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "fetch:model": "node tools/fetch-model.mjs",
-    "fetch:bench": "node tools/fetch-bench-audio.mjs",
+    "fetch:bench": "tools/.venv/Scripts/python tools/prepare_bench.py",
     "bench:desktop": "node tools/run-desktop.mjs"
   },
   "devDependencies": {

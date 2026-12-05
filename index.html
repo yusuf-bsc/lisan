@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <title>Lisan M0 Spike</title>
+</head>
+<body>
+  <main>
+    <h1>Lisan · M0 spike latensi</h1>
+    <div class="row">
+      <label>Model <select id="config">
+        <option value="wasm-int8-1">WASM int8 · 1 thread</option>
+        <option value="wasm-int8-2">WASM int8 · 2 thread</option>
+        <option value="wasm-int8-4">WASM int8 · 4 thread</option>
+        <option value="webgpu-fp16">WebGPU fp16</option>
+      </select></label>
+      <label>Jendela <select id="window">
+        <option value="1">1,0 s</option>
+        <option value="1.28" selected>1,28 s</option>
+        <option value="1.6">1,6 s</option>
+      </select></label>
+    </div>
+    <div class="row">
+      <button id="mic" class="primary">Mulai mic</button>
+      <button id="file">Mulai dari file</button>
+      <button id="stop">Berhenti</button>
+    </div>
+    <div class="row">
+      <button id="bench">Bench jendela</button>
+      <button id="soak">Uji stabilitas 10 menit</button>
+      <button id="agree">Uji kesesuaian</button>
+    </div>
+    <div class="row">
+      <label>Keluaran <select id="route">
+        <option value="speaker">Speaker HP/laptop</option>
+        <option value="earphone-kabel">Earphone kabel</option>
+        <option value="bluetooth">Bluetooth</option>
+      </select></label>
+      <button id="audioOut">Uji suara koreksi</button>
+      <span id="progress"></span>
+    </div>
+    <pre id="log" aria-live="polite"></pre>
+  </main>
+  <pre id="overlay" hidden></pre>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

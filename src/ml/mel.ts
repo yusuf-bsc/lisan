@@ -5,6 +5,7 @@ const N_FFT = 400 // not a power of two: Whisper's mel filters are defined on 20
 const HOP = 160
 const N_BINS = N_FFT / 2 + 1
 export const N_MELS = 80
+const CACHE_FRAMES = 1024 // 10 s of frames; windows are ≤ 1.6 s
 
 /** Mixed-radix complex FFT for a fixed size (400 = 4·4·5·5). */
 class Fft {
@@ -86,30 +87,58 @@ export class LogMel {
 
   /** Returns [80 × T] row-major (mel-major), T = floor(len/160). `out` is reused when large enough. */
   compute(x: Float32Array, out?: Float32Array): Float32Array {
+    return this.window(x, -1, out)
+  }
+
+  /**
+   * Same result as compute(x), but for a window that starts at absolute stream sample `startSample` (multiple of 160):
+   * frames whose 400-sample support lies inside the window are identical across overlapping windows, so they are
+   * cached by absolute frame index. Only new frames and the reflect-padded edge frames are recomputed.
+   */
+  computeStream(x: Float32Array, startSample: number, out?: Float32Array): Float32Array {
+    if (startSample % HOP) throw new Error('mel: startSample must be a multiple of 160')
+    return this.window(x, startSample / HOP, out)
+  }
+
+  /** Forget cached frames (new stream, or different audio at the same sample indices). */
+  reset() { this.tags.fill(-1) }
+
+  private readonly cache = new Float32Array(CACHE_FRAMES * N_MELS)
+  private readonly tags = new Int32Array(CACHE_FRAMES).fill(-1)
+
+  private window(x: Float32Array, g0: number, out?: Float32Array): Float32Array {
     const L = x.length, T = LogMel.frames(L), pad = N_FFT / 2
     if (L <= pad) throw new Error('mel: input too short')
     const mel = out && out.length >= N_MELS * T ? out.subarray(0, N_MELS * T) : new Float32Array(N_MELS * T)
     // numpy 'reflect' padding: index -i -> i, L-1+i -> L-1-i
-    const at = (i: number) => x[i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i]!
-    let max = -Infinity
+    const reflect = (i: number) => x[i < 0 ? -i : i >= L ? 2 * (L - 1) - i : i]!
+    const plain = (i: number) => x[i]!
     for (let t = 0; t < T; t++) {
       const s0 = t * HOP - pad
-      for (let n = 0; n < N_FFT; n++) this.frame[n] = at(s0 + n) * this.hann[n]!
-      this.fft.run(this.frame, this.re, this.im)
-      for (let m = 0; m < N_MELS; m++) {
-        const { start, w } = this.filters[m]!
-        let acc = 0
-        for (let j = 0; j < w.length; j++) {
-          const b = start + j
-          acc += w[j]! * (this.re[b]! * this.re[b]! + this.im[b]! * this.im[b]!)
-        }
-        const v = Math.log10(Math.max(acc, 1e-10))
-        mel[m * T + t] = v
-        if (v > max) max = v
-      }
+      if (g0 < 0 || s0 < 0 || s0 + N_FFT > L) { this.frameLogMel(reflect, s0, mel, t, T); continue }
+      const g = g0 + t, slot = g % CACHE_FRAMES
+      if (this.tags[slot] !== g) { this.frameLogMel(plain, s0, this.cache, slot * N_MELS, 1); this.tags[slot] = g }
+      for (let m = 0; m < N_MELS; m++) mel[m * T + t] = this.cache[slot * N_MELS + m]!
     }
+    let max = -Infinity
+    for (let i = 0; i < mel.length; i++) if (mel[i]! > max) max = mel[i]!
     const floor = max - 8
     for (let i = 0; i < mel.length; i++) mel[i] = (Math.max(mel[i]!, floor) + 4) / 4
     return mel
+  }
+
+  /** log10 mel energies of one frame starting at sample s0, written to dst[off + m·stride]. */
+  private frameLogMel(at: (i: number) => number, s0: number, dst: Float32Array, off: number, stride: number) {
+    for (let n = 0; n < N_FFT; n++) this.frame[n] = at(s0 + n) * this.hann[n]!
+    this.fft.run(this.frame, this.re, this.im)
+    for (let m = 0; m < N_MELS; m++) {
+      const { start, w } = this.filters[m]!
+      let acc = 0
+      for (let j = 0; j < w.length; j++) {
+        const b = start + j
+        acc += w[j]! * (this.re[b]! * this.re[b]! + this.im[b]! * this.im[b]!)
+      }
+      dst[off + m * stride] = Math.log10(Math.max(acc, 1e-10))
+    }
   }
 }
