@@ -1,0 +1,164 @@
+"""Juz 30 data for the APK: word layout, QCF V2 page fonts, trimmed word-by-word audio.
+
+Source: public Quran.com API v4 + qurancdn (Quran Foundation). QF Content API credentials in .env are
+empty, see docs/ADR/0004-sumber-data-juz30.md. Model tokens come from the model's own quran.json.
+
+    tools/.venv/Scripts/python tools/fetch_juz30.py
+Output: androidApp/src/main/assets/quran/{juz30.json, fonts/p582.ttf.., wbw/078_001_001.ogg..}
+"""
+import io, json, os, sys, time, urllib.request
+import av, numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'androidApp', 'src', 'main', 'assets', 'quran')
+CACHE = os.path.join(ROOT, '.cache', 'juz30')
+MODEL = os.path.join(ROOT, '.cache', 'models', 'streaming')
+PAGES = range(582, 605)
+API = 'https://api.quran.com/api/v4'
+FIELDS = 'code_v2,text_uthmani,page_number,line_number,char_type_name,verse_key,position'
+
+
+def get(url, path=None):
+    if path and os.path.exists(path):
+        return open(path, 'rb').read()
+    for attempt in range(5):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'lisan-data-fetch'})
+            data = urllib.request.urlopen(req, timeout=60).read()
+            break
+        except Exception as e:  # flaky network: retry with backoff, then give up loudly
+            if attempt == 4:
+                raise RuntimeError(f'{url}: {e}')
+            time.sleep(2 ** attempt)
+    if path:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'wb').write(data)
+    return data
+
+
+def trim_normalize(mp3: bytes, sr=48000):
+    """Decode, cut leading/trailing silence (-30 dB under peak, 10 ms pad), peak-normalize to -1 dBFS."""
+    c = av.open(io.BytesIO(mp3))
+    rs = av.AudioResampler(format='flt', layout='mono', rate=sr)
+    pcm = np.concatenate([f.to_ndarray().reshape(-1) for fr in c.decode(audio=0) for f in rs.resample(fr)]
+                         + [f.to_ndarray().reshape(-1) for f in rs.resample(None)])
+    win = sr // 100  # 10 ms RMS frames
+    n = len(pcm) // win
+    rms = np.sqrt((pcm[:n * win].reshape(n, win) ** 2).mean(1) + 1e-12)
+    loud = np.nonzero(rms > rms.max() * 10 ** (-30 / 20))[0]
+    a, b = max(loud[0] - 1, 0) * win, min(loud[-1] + 2, n) * win
+    lead_ms = a * 1000 // sr
+    out = pcm[a:b] * (10 ** (-1 / 20) / max(np.abs(pcm[a:b]).max(), 1e-6))
+    return out.astype(np.float32), lead_ms
+
+
+def encode_opus(pcm, sr=48000):
+    buf = io.BytesIO()
+    c = av.open(buf, 'w', format='ogg')
+    s = c.add_stream('libopus', rate=sr)
+    s.bit_rate = 32000
+    s.layout = 'mono'
+    frame = av.AudioFrame.from_ndarray(pcm.reshape(1, -1), format='flt', layout='mono')
+    frame.sample_rate = sr
+    for p in s.encode(frame):
+        c.mux(p)
+    for p in s.encode(None):
+        c.mux(p)
+    c.close()
+    return buf.getvalue()
+
+
+def main():
+    vocab = json.load(open(os.path.join(MODEL, 'quran_ctc_tokens.json'), encoding='utf-8'))['tokens']
+    mq = {(v['surah'], v['ayah']): v for v in
+          json.load(open(os.path.join(MODEL, 'quran.json'), encoding='utf-8'))['verses']}
+    chapters = {c['id']: c for c in json.loads(get(f'{API}/chapters?language=id',
+                                                   os.path.join(CACHE, 'chapters.json')))['chapters']}
+
+    words, verses, lines = [], [], []
+    for p in PAGES:
+        d = json.loads(get(f'{API}/verses/by_page/{p}?words=true&word_fields={FIELDS}&per_page=50&fields=text_uthmani',
+                           os.path.join(CACHE, 'pages', f'{p}.json')))
+        assert d['pagination']['total_pages'] == 1, p
+        for v in d['verses']:
+            s, a = map(int, v['verse_key'].split(':'))
+            ws = [w for w in v['words'] if w['char_type_name'] == 'word']
+            # split model token ids into words at '▁' boundaries; must match mushaf word count
+            groups = []
+            for t in mq[(s, a)]['token_ids']:
+                if vocab[t].startswith('▁') or not groups:
+                    groups.append([])
+                groups[-1].append(t)
+            norm = mq[(s, a)]['normalized'].split(' ')
+            if len(groups) == len(ws) + 4 and 'سْمِ' in norm[0]:  # model text glues basmalah onto e.g. 95:1
+                groups, norm = groups[4:], norm[4:]
+            if len(groups) != len(ws):
+                sys.exit(f'{v["verse_key"]}: {len(groups)} token words vs {len(ws)} mushaf words')
+            verses.append({'key': v['verse_key'], 'surah': s, 'ayah': a, 'page': p})
+            gi = 0
+            for w in v['words']:
+                rec = {k: w[k] for k in ('id', 'verse_key', 'position', 'page_number', 'line_number',
+                                         'char_type_name', 'code_v2', 'text_uthmani')}
+                if w['char_type_name'] == 'word':
+                    rec['tokens'] = groups[gi]
+                    rec['norm'] = norm[gi]
+                    gi += 1
+                words.append(rec)
+
+    # Lines without words are surah headers / basmalah: the two lines before each x:1 (Juz 30 has no surah 9).
+    # They may wrap to the previous page (header on line 15, basmalah on next page's line 1).
+    for w in words:
+        if w['char_type_name'] == 'word' and w['verse_key'].endswith(':1') and w['position'] == 1:
+            s = int(w['verse_key'].split(':')[0])
+            for back, kind in ((2, 'surah_name'), (1, 'basmallah')):
+                p, L = w['page_number'], w['line_number'] - back
+                if L < 1:
+                    p, L = p - 1, L + 15
+                lines.append({'page': p, 'line': L, 'type': kind, 'surah': s})
+    for p in PAGES:
+        used = {w['line_number'] for w in words if w['page_number'] == p} | \
+               {h['line'] for h in lines if h['page'] == p}
+        missing = set(range(1, 16)) - used
+        assert not missing, f'page {p}: unexplained empty lines {missing}'
+
+    surahs = sorted({v['surah'] for v in verses})
+    out = {
+        'source': 'api.quran.com v4 (Quran Foundation); tokens: yousifgamalo/quran-asr-onnx quran.json',
+        'pages': list(PAGES),
+        'surahs': [{'id': s, 'name_arabic': chapters[s]['name_arabic'], 'name': chapters[s]['name_simple'],
+                    'name_id': chapters[s]['translated_name']['name'], 'verses': chapters[s]['verses_count'],
+                    'bismillah_pre': chapters[s]['bismillah_pre']} for s in surahs],
+        'header_lines': lines,
+        'words': words,
+    }
+
+    os.makedirs(os.path.join(OUT, 'fonts'), exist_ok=True)
+    os.makedirs(os.path.join(OUT, 'wbw'), exist_ok=True)
+    for p in PAGES:
+        open(os.path.join(OUT, 'fonts', f'p{p}.ttf'), 'wb').write(
+            get(f'https://static.qurancdn.com/fonts/quran/hafs/v2/ttf/p{p}.ttf',
+                os.path.join(CACHE, 'fonts', f'p{p}.ttf')))
+
+    lead = []
+    todo = [w for w in words if w['char_type_name'] == 'word']
+    for i, w in enumerate(todo):
+        s, a = map(int, w['verse_key'].split(':'))
+        name = f'{s:03d}_{a:03d}_{w["position"]:03d}'
+        dst = os.path.join(OUT, 'wbw', name + '.ogg')
+        mp3 = get(f'https://audio.qurancdn.com/wbw/{name}.mp3', os.path.join(CACHE, 'wbw', name + '.mp3'))
+        pcm, lead_ms = trim_normalize(mp3)
+        open(dst, 'wb').write(encode_opus(pcm))
+        lead.append(lead_ms)
+        w['audio_ms'] = len(pcm) * 1000 // 48000
+        if i % 200 == 0:
+            print(f'audio {i}/{len(todo)}', flush=True)
+    if lead:
+        print(f'trimmed lead silence ms: median {int(np.median(lead))}, max {max(lead)}')
+
+    json.dump(out, open(os.path.join(OUT, 'juz30.json'), 'w', encoding='utf-8'), ensure_ascii=False,
+              separators=(',', ':'))
+    print(f'{len(verses)} verses, {len(todo)} words, {len(lines)} header lines -> {OUT}')
+
+
+if __name__ == '__main__':
+    main()
