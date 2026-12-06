@@ -20,7 +20,7 @@ Hal yang belum didesain atau sengaja dibuat berbeda di aplikasi native M1 (Compo
 - **Baris "selesai" (centang + persentase)** di jadwal Beranda baru muncul setelah ada sesi yang selesai hari itu.
 - **Nomor halaman** memakai font KFGQPC HAFS, bukan Noto Naskh Arabic.
 - **"Nada pelan saat salah"** (Pengaturan → Murojaah) belum diimplementasikan. Yang ada baru "Getar saat salah".
-- **Mode membaca (ayat terlihat) dan peta kelemahan** belum ada, karena tidak termasuk M1.
+- **Peta kelemahan** belum ada, karena tidak termasuk M1. Mode Baca ada sejak 2026-12-06 (lihat di bawah).
 
 ## Mode Baca (M1, 2026-12-06)
 
