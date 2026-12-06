@@ -5,6 +5,7 @@ mistakes, plus real EveryAyah Qahtani clips read correctly. Each case is run thr
 (same frontend and re-quantized model as the APK) and the log-probs are stored for the Kotlin session.
 
     tools/.venv/Scripts/python tools/make_harness.py [n_ayahs=60]
+    tools/.venv/Scripts/python tools/make_harness.py natural   # adds natural repeat cases to an existing set
 Output: .cache/harness/{cases.json, NNN.bin (float32 [frames][1025])}
 Harakat swaps cannot be synthesized from recorded words, so they are not part of the harness.
 """
@@ -124,5 +125,89 @@ def main():
     print(len(cases), 'cases ->', OUT)
 
 
+def ctc_align(lp, toks, blank=1024):
+    """Viterbi forced alignment; returns the emitting frame of every token."""
+    S = 2 * len(toks) + 1
+    lab = [blank if s % 2 == 0 else toks[s // 2] for s in range(S)]
+    T = lp.shape[0]
+    dp = np.full((T, S), -1e9); bp = np.zeros((T, S), np.int32)
+    dp[0, 0] = lp[0, lab[0]]; dp[0, 1] = lp[0, lab[1]]
+    for t in range(1, T):
+        for s in range(S):
+            c = [(dp[t - 1, s], s)]
+            if s > 0: c.append((dp[t - 1, s - 1], s - 1))
+            if s > 1 and lab[s] != blank and lab[s] != lab[s - 2]: c.append((dp[t - 1, s - 2], s - 2))
+            v, b = max(c)
+            dp[t, s] = v + lp[t, lab[s]]; bp[t, s] = b
+    s = S - 1 if dp[-1, S - 1] > dp[-1, S - 2] else S - 2
+    first = [None] * len(toks)
+    for t in range(T - 1, -1, -1):
+        if s % 2 == 1: first[s // 2] = t
+        s = bp[t, s]
+    return first
+
+
+def natural_repeats(n=40):
+    """Repeat cases from natural ayah recordings, cut at word boundaries found by CTC forced alignment (§8: repeats
+    2-6 words after a breath pause). Synthetic word-clip repeats make the model emit only blanks for the repeated
+    stretch, which natural recitation does not (docs/STATUS.md), so these are the repeat cases that count."""
+    words = [w for w in json.load(open(DATA, encoding='utf-8'))['words'] if w['char_type_name'] == 'word']
+    ayahs = {}
+    for i, w in enumerate(words):
+        ayahs.setdefault(w['verse_key'], []).append(i)
+    man = json.load(open(os.path.join(ROOT, 'public', 'bench-audio', 'manifest.json'), encoding='utf-8'))['clips']
+    sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
+    cases = json.load(open(os.path.join(OUT, 'cases.json')))
+    cases = [c for c in cases if c['kind'] != 'repeat_nat']
+    r2 = random.Random(11)
+
+    def logprobs(aud):
+        s = R.Stream(sess)
+        m = (len(aud) // CHUNK + 1) * CHUNK
+        aud = np.concatenate([aud, np.zeros(m - len(aud), np.float32)])
+        return np.concatenate([s.step(aud[o:o + CHUNK])[0] for o in range(0, m, CHUNK)]), aud
+
+    made = 0
+    for c in sorted(man, key=lambda c: (c['surah'], c['ayah'], c['reciter'])):  # both reciters per ayah
+        vk = f"{c['surah']}:{c['ayah']}"
+        ws = ayahs.get(vk)
+        if not ws or len(ws) < 5 or made >= n:
+            continue
+        a = np.fromfile(os.path.join(ROOT, 'public', 'bench-audio', c['id'] + '.f32'), np.float32)
+        lp, _ = logprobs(a)
+        toks = [t for w in ws for t in words[w]['tokens']]
+        first = ctc_align(lp, toks)
+        k, bounds = 0, []   # per word: (first token frame, last token frame)
+        for w in ws:
+            n_t = len(words[w]['tokens']); bounds.append((first[k], first[k + n_t - 1])); k += n_t
+        # cut between words: calibrated on the word-clip cases with known word ends, a word's last token is emitted
+        # ~190 ms before it ends and the next word's first token ~450 ms after, so the boundary is ~84 ms before the
+        # midpoint of the two frames
+        cuts = [0] + [int(((bounds[i][1] + bounds[i + 1][0]) / 2 * 80 - 84) * 16) for i in range(len(ws) - 1)] + [len(a)]
+        seg = [a[cuts[i]:cuts[i + 1]] for i in range(len(ws))]
+        p = r2.randint(3, len(ws) - 1)
+        back = r2.randint(2, min(6, p))
+        order = list(range(p)) + [None] + list(range(p - back, len(ws)))
+        out, ends, t = [np.zeros(16 * 800, np.float32)], [], 800
+        for i in order:
+            if i is None:
+                out.append(np.zeros(16 * 700, np.float32)); t += 700; ends.append(None); continue
+            out.append(seg[i]); t += len(seg[i]) // 16; ends.append(t)
+        out.append(np.zeros(16 * 1500, np.float32))
+        lp2, _ = logprobs(np.concatenate(out))
+        i = len(cases)
+        lp2.astype('<f4').tofile(os.path.join(OUT, f'{i:03d}.bin'))
+        nxt = ayahs.get(words[ws[-1] + 1]['verse_key'], []) if ws[-1] + 1 < len(words) else []
+        cases.append({'id': i, 'kind': 'repeat_nat', 'range': [ws[0], (nxt or ws)[-1]], 'frames': int(lp2.shape[0]),
+                      'labels': {}, 'seq': [ws[x] if x is not None else -1 for x in order], 'ends': ends, 'clip': c['id']})
+        made += 1
+        print(vk, c['reciter'], 'p', p, 'back', back, flush=True)
+    json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))
+    print(made, 'natural repeat cases ->', OUT)
+
+
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == 'natural':
+        natural_repeats()
+    else:
+        main()

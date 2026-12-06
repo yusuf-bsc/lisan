@@ -4,7 +4,6 @@ import app.lisan.data.Mushaf
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.platform.nowNs
 import app.lisan.session.CorrectionMode
-import app.lisan.session.ErrorKind
 import app.lisan.session.RecitationEvent
 import app.lisan.session.Session
 import app.lisan.session.SessionConfig
@@ -80,12 +79,13 @@ class SessionTest {
         assertEquals(WordState.REVEALED, r.session.states[4])
     }
 
-    @Test fun harakatSwapIsErrorInKetatButFineInLancar() {
+    // one wrong harakat is one token: Ragu (no sound) in Ketat, since the model's harakat are not reliable enough for Salah
+    @Test fun harakatSwapIsRaguInKetatButFineInLancar() {
         val wrong = intArrayOf(6, 7, 11) // w3 with kasra instead of fatha
         val frames = say(w(0), w(1), w(2), wrong, w(4), w(5))
         val ketat = run(frames)
-        assertEquals(WordState.ERROR, ketat.session.states[3])
-        assertTrue(ketat.events.any { it is RecitationEvent.WordError && it.kind == ErrorKind.HARAKAT })
+        assertEquals(WordState.SUSPECT, ketat.session.states[3])
+        assertTrue(ketat.events.none { it is RecitationEvent.WordError })
         val lancar = run(frames, SessionConfig(strict = false, correction = CorrectionMode.MATI))
         assertEquals(WordState.REVEALED, lancar.session.states[3], lancar.session.states.toList().toString())
     }

@@ -14,10 +14,11 @@ class SessionConfig(
     val strict: Boolean = true,
     val correction: CorrectionMode = CorrectionMode.LANGSUNG,
     val volume: Float = 0.8f,
-    // word score = worst token's (log p expected − log p best); 0 is clean. Tuned by HarnessTest (§8, docs/STATUS.md).
-    val okScore: Float = -4f,
+    // token goodness = log p expected − log p best (0 is clean). Salah uses the mean token goodness (Aligner.Seg.score),
+    // Ragu the worst token (more sensitive, never plays a sound). Tuned by HarnessTest (§8, docs/STATUS.md).
+    val okScore: Float = -3f,
     val suspectScore: Float = -4f,
-    val errorScore: Float = -9f,
+    val errorScore: Float = -6f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,
@@ -133,9 +134,9 @@ class Session(
             if (snap.tokensDone > 0) marker = w
             val firstTime = w > maxReached
             if (snap.tokensDone == snap.tokensTotal && snap.runningScore >= cfg.okScore) confirmGood(w, tMs)
-            else if (firstTime && snap.runningScore < cfg.suspectScore && states[w] in setOf(WordState.HIDDEN, WordState.HINTED)) {
+            else if (firstTime && snap.runningWorst < cfg.suspectScore && states[w] in setOf(WordState.HIDDEN, WordState.HINTED)) {
                 states[w] = WordState.SUSPECT
-                emit(RecitationEvent.WordSuspect(id(w), snap.runningScore, tMs))
+                emit(RecitationEvent.WordSuspect(id(w), snap.runningWorst, tMs))
             }
         } else if (snap.inFiller && snap.fillerFrames >= 3) {
             val w = base + snap.word
@@ -206,7 +207,12 @@ class Session(
 
         when (seg.kind) {
             Aligner.Kind.WORD -> when {
-                seg.score >= cfg.okScore -> confirmGood(w, tMs)
+                seg.score >= cfg.okScore -> {
+                    confirmGood(w, tMs)
+                    if (!reRead && seg.worst < cfg.suspectScore && states[w] == WordState.REVEALED) { // Ragu: one doubtful token
+                        states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.worst, tMs))
+                    }
+                }
                 reRead -> {} // repeats never add marks (§5.5)
                 seg.score >= cfg.errorScore -> if (states[w] != WordState.SUSPECT) {
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))

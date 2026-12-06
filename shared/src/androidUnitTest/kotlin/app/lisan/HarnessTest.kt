@@ -42,8 +42,9 @@ class HarnessTest {
 
     class Result(val name: String) {
         val recall = HashMap<String, IntArray>()   // kind -> [hit, total]
-        var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0; var repeatZone = 0
-        var repeatCases = 0; var repeatCorrections = 0
+        var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0
+        val faByKind = sortedMapOf<String, IntArray>() // kind -> [words read correctly, Salah on them]
+        val repeats = sortedMapOf<String, IntArray>() // kind -> [cases, any sound, sound after the breath pause, mark in repeated stretch]
         val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
@@ -51,8 +52,8 @@ class HarnessTest {
             append("$name | ")
             for ((k, v) in recall.toSortedMap()) append("$k ${v[0]}/${v[1]} (${100 * v[0] / maxOf(1, v[1])}%)  ")
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
-            append(" (kata pertama $faFirst)")
-            append(" | ulangan→koreksi $repeatCorrections/$repeatCases, di bagian yang diulang $repeatZone")
+            append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
+            for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
         }
@@ -84,7 +85,8 @@ class HarnessTest {
             // false alarms over words actually recited correctly
             for (w in seq.filter { it >= 0 && it in r[0]..r[1] && it !in labeled }.toSet()) {
                 res.okWords++
-                if (mushaf.words[w].id in flaggedErr) { res.faError++; if (w == r[0]) res.faFirst++ }
+                val fk = res.faByKind.getOrPut(kind) { IntArray(2) }; fk[0]++
+                if (mushaf.words[w].id in flaggedErr) { res.faError++; fk[1]++; if (w == r[0]) res.faFirst++ }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
             }
             // §6 word end -> word revealed, on synthetic correct readings (natural clips have no word timings)
@@ -109,17 +111,21 @@ class HarnessTest {
                     val to = labels["jump_to"]!!.jsonPrimitive.int
                     res.hit("jump", events.any { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 })
                 }
-                "repeat" -> {
-                    res.repeatCases++
-                    // corrections aimed at words that were read twice (the repeated stretch itself)
+                "repeat", "repeat_nat" -> {
+                    val st = res.repeats.getOrPut(kind) { IntArray(4) }
+                    st[0]++
+                    // sounds: voice corrections and level-2 hints; "after the pause" = caused by the repeat
+                    val pauseMs = ends[seq.indexOf(-1) - 1]!!.toLong()
+                    val sounds = events.filter { it is RecitationEvent.CorrectionPlayed || it is RecitationEvent.Stall && it.level == 2 }.map { it.t }
                     val twice = seq.filter { it >= 0 }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-                    if (twice.any { mushaf.words[it].id in flaggedErr }) res.repeatZone++
-                    if (player.plays > 0) {
-                        res.repeatCorrections++
-                        if (File(dir, "DEBUG").exists() && res.repeatCorrections <= 4) {
-                            println("REPEAT FAIL case ${c["id"]}: said ${seq.map { if (it < 0) "|" else (it - r[0]).toString() }}")
+                    if (twice.any { mushaf.words[it].id in flaggedErr }) st[3]++
+                    if (sounds.any { it > pauseMs }) st[2]++
+                    if (sounds.isNotEmpty()) {
+                        st[1]++
+                        if (File(dir, "DEBUG").exists() && sounds.any { it > pauseMs }) {
+                            debug.appendLine("REPEAT FAIL $kind case ${c["id"]}: said ${seq.map { if (it < 0) "|" else (it - r[0]).toString() }}")
                             events.filter { it !is RecitationEvent.WordConfirmed }.forEach { e ->
-                                println("   $e".replace(Regex("wordId=([0-9]+)")) { m -> "w=" + (mushaf.indexOf[m.groupValues[1]]!! - r[0]) })
+                                debug.appendLine("   $e".replace(Regex("wordId=([0-9]+)")) { m -> "w=" + (mushaf.indexOf[m.groupValues[1]]!! - r[0]) })
                             }
                         }
                     }
@@ -128,6 +134,8 @@ class HarnessTest {
         }
         return res
     }
+
+    private val debug = StringBuilder()
 
     @Test fun harness() {
         val cf = File(dir, "cases.json")
@@ -139,17 +147,18 @@ class HarnessTest {
         val out = StringBuilder()
         val results = ArrayList<Result>()
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
-        val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "default") else buildList {
-            for (ok in listOf(-1.5f, -2.5f, -4f)) for (err in listOf(-4f, -6f, -9f)) for (ff in listOf(1.5f, 2.5f, 4f)) {
-                if (err > ok) continue
-                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = ok, suspectScore = ok, errorScore = err,
-                    align = AlignConfig(fillerFrame = ff)) to "ok=$ok err=$err filler=$ff")
+        val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
+            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar") else buildList {
+            for (err in listOf(-4f, -6f, -9f)) for (ff in listOf(1.5f, 2.5f, 4f)) for (sus in listOf(-3f, -4f, -6f)) {
+                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = err / 2, suspectScore = sus, errorScore = err,
+                    align = AlignConfig(fillerFrame = ff)) to "err=$err filler=$ff ragu=$sus")
             }
         }
         for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }
         val best = results.maxBy { it.score }
         out.appendLine("BEST: $best")
         File(dir, "report.txt").writeText(out.toString())
+        if (debug.isNotEmpty()) File(dir, "debug.txt").writeText(debug.toString())
         println(out)
     }
 }
