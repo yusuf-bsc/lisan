@@ -42,3 +42,10 @@ Mode Baca belum didesain. Dibuat dari komponen dan token yang sudah ada:
 - Pengaturan → grup baru "Petunjuk saat diam (mode Hafalan)" dengan dua slider: di tengah ayat (2–8 s, default 3 s) dan
   di akhir ayat (3–10 s, default 4 s, lalu +2 s dan +3 s). Komponen slider sama dengan volume.
 - Setelah ayat terakhir rentang dibaca dan diam 1,5 s, aplikasi langsung pindah ke Ringkasan tanpa petunjuk.
+
+## Label mode (2026-12-06)
+
+- Pengaturan → Mode default: pilihan Ketat berlabel "Ketat: makhraj & huruf (harakat belum didukung)". Kontrol
+  segmented di tempat ini dibuat setinggi 64 dp dengan teks rata tengah, karena label itu tiga baris. Lancar menjadi
+  default.
+- Tombol di layar Murojaah tetap "Mode Ketat" / "Mode Lancar", karena ruangnya tidak cukup untuk label panjang.

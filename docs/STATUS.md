@@ -1,14 +1,74 @@
-# STATUS · M1 native (2026-12-06, sore)
+# STATUS · M1 native (2026-12-06, malam)
 
 Branch `native-m1`, belum di-push. Semua angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**.
 
-## Ringkas
+## Putaran terbaru: Salah palsu ±10% → ≤ 3%
+
+Keputusan Anda sudah diterapkan:
+- **Lancar menjadi default** (instalasi baru; di HP uji sudah saya pindahkan ke Lancar).
+- Label Ketat menjadi **"Ketat: makhraj & huruf (harakat belum didukung)"**.
+- Harakat tidak pernah memicu Salah atau suara.
+
+**Yang diubah (ADR 0010):**
+- Kata dibandingkan dengan teks **imla'i** (QF `text_imlaei`), bukan Utsmani. Utsmani tetap untuk tampilan.
+- Kedua sisi dinormalisasi dengan aturan yang sama: bentuk hamzah, ى/ي, ٱ/ا, alif khanjariyah, tatweel, dan tanda
+  waqaf.
+- Penyelaras bekerja pada **kerangka huruf**: satu token model boleh mencakup beberapa huruf, harakat tidak dihitung,
+  dan huruf yang tidak ditulis model dilewati dengan penalti.
+- **Suara koreksi** punya ambang sendiri yang jauh lebih ketat daripada tanda merah.
+
+**Note 9: Qahtani An-Naba 1–40 (173 kata), HP dipanaskan (41–43 °C), feed real time lewat jalur aplikasi:**
+
+| | Sebelum (sesi 3, token, Ketat) | Sesudah (huruf, Lancar) | Target |
+| --- | --- | --- | --- |
+| Salah palsu per kata, bacaan benar | 18/173 = **10,4%** | 1/173 = **0,6%** | ≤ 3% ✅ |
+| Suara koreksi palsu per kata, bacaan benar (koreksi Langsung) | tidak terukur; di harness setiap Salah berbunyi | **0/173 = 0%** | ≤ 1% ✅ |
+| Langkah dengan penanda tertinggal > 1 s | 4,7%, maks 9,5 s | **0%, maks 0,23 s** | ✅ |
+| Lag pipeline p95 / maks | 359 / 472 ms | 156 / 279 ms | |
+| Recall tanda: terlewat / tertukar (feed dengan 18 kesalahan sengaja) | – | **7/8 / 10/10** | ≥ 85% ✅ |
+| Recall suara: terlewat / tertukar (feed yang sama, koreksi Langsung) | – | 6/8 / 7/10 | |
+| Salah palsu pada feed berisi kesalahan, koreksi Mati | – | 4/155 = 2,6% | ≤ 3% ✅ |
+| Salah palsu pada feed berisi kesalahan, koreksi **Langsung** | – | 20/155 = **12,9%**, suara 7/155 = 4,5% | ❌ lihat bawah |
+
+Satu-satunya Salah palsu pada bacaan bersih adalah عَمَّ di awal sesi (klip Qahtani diawali basmalah/isti'adzah).
+
+**Batasan yang ditemukan: barge-in.** Audio yang terekam selama koreksi berbunyi dibuang supaya suara qari tidak
+terbaca sebagai bacaan Anda. Feed uji terus membaca walaupun koreksi berbunyi, sehingga kata-kata di jendela itu tidak
+terdengar oleh penyelaras dan ditandai. Pembaca yang berhenti mendengarkan tidak mengalami ini, tetapi pembaca yang
+terus membaca menimpa koreksi akan mengalaminya. Langkah berikutnya: frame selama barge-in diputar ulang ke penyelaras,
+mengandalkan AEC untuk membuang suara qari.
+
+**Harness (langkah 160 ms):**
+
+| | Sebelum (token, Lancar) | Sesudah, Lancar | Sesudah, Ketat |
+| --- | --- | --- | --- |
+| Salah palsu sesi panjang (Qahtani + Husary, An-Naba utuh) | 6,6% | **0,3%** | 1,7% |
+| Salah palsu semua kata benar | 2,0% | 1,3% | 3,1% |
+| Suara palsu per kata benar | ≈ Salah palsu | **0,62%** | 0,56% |
+| Recall tanda terlewat / tertukar | 96 / 88% | 98 / 91% | 98 / 95% |
+| Recall suara terlewat / tertukar | – | 92 / 78% | 92 / 78% |
+| Bunyi akibat ulangan (vs kontrol) | 3/40 | **0/40** | 0/40 |
+| Akhir kata → terbuka p50 | 82 ms | 32 ms | 27 ms |
+| Salah p50 | 1,3 s | 1,5 s | 1,5 s |
+| Recall lompat ayat | 84% | **76%** ⚠️ | 76% |
+| Lompat → posisi ketemu p50 | 2,1 s | **2,9 s** ⚠️ | 2,9 s |
+
+**ق/ك (catatan uji Anda).** Sesudah perubahan, Salah palsu dengan ق/ك:
+- harness Lancar: 0 dari 1 kata;
+- harness Ketat: 2 dari 6 (يَذُوقُونَ, يَقُومُ), sedangkan dasarnya 23% kata;
+- HP: 0 dari 1 pada bacaan bersih, 1 dari 4 pada feed kesalahan (كِذَّابًا).
+
+Sebelum perubahan, kata dengan ك sering muncul (نَوْمَكُمْ, فَوْقَكُمْ, كَانَ, فَكَانَتْ, كَانَتْ). Penyebabnya
+kemungkinan cara model memotong akhiran كُمْ dan kata كَانَ menjadi token, bukan pengucapan ق/ك. Datanya masih kecil.
+Pada uji Anda berikutnya, catat kata ق/ك yang masih ditandai; log sesi mencatat apa yang terdengar.
+
+## Ringkas putaran sebelumnya (A/B/C)
 
 Uji membaca Anda menemukan tiga masalah. Penyebab dan hasilnya:
 
 | Temuan Anda | Penyebab | Sekarang |
 | --- | --- | --- |
-| Jeda menumpuk, tanda tertinggal 2 ayat | (1) Antrean audio tanpa batas: tik 320 ms makan ±67% waktu saat HP dingin, dan > 100% saat HP hangat. (2) **Penyelaras terkunci** di state "sebelum kata pertama" dan bisa macet puluhan detik. (3) Ejaan token model berbeda dari teks Utsmani, sehingga jalur tersendat di tengah kata. | Pipeline tidak pernah tertinggal (lag maks 472 ms di HP panas). Penanda > 1 s di belakang bacaan pada 4,7% langkah (sebelumnya 10%), p95 0,88 s, tetapi maks masih 9,5 s di beberapa kata. |
+| Jeda menumpuk, tanda tertinggal 2 ayat | (1) Antrean audio tanpa batas: tik 320 ms makan ±67% waktu saat HP dingin, dan > 100% saat HP hangat. (2) **Penyelaras terkunci** di state "sebelum kata pertama" dan bisa macet puluhan detik. (3) Ejaan token model berbeda dari teks Utsmani, sehingga jalur tersendat di tengah kata. | Pipeline tidak pernah tertinggal. Sejak penyelaras tingkat huruf, penanda tidak pernah > 1 s di belakang bacaan pada uji 4,6 menit (maks 0,23 s). |
 | Kadang terasa ada jeda | Sama dengan di atas, ditambah tik 320 ms | Langkah 160 ms saat HP dingin: kata terbuka p50 ±90 ms (harness) |
 | Lupa di akhir ayat → diam | Posisi untuk logika diam tertinggal satu kata di akhir ayat, dan petunjuk sengaja tidak diberikan di akhir ayat | Petunjuk ala guru (4 s / +2 s / +3 s) terverifikasi di HP; ayat terakhir → Ringkasan |
 
@@ -89,30 +149,25 @@ Batas bawah dengan model ini ±1,2 s: token pertama baru keluar ±0,5 s setelah 
   - nomor ayat tampil.
 - Ringkasan sama. Terverifikasi di HP (screenshot). Selisih desain dicatat di `design/DESIGN_GAPS.md`.
 
-## Harness offline (§8), kode akhir
+## Harness offline (§8)
 
-Isi harness: 326 kasus sintetis, 40 ayat natural, 40 ulangan natural + 40 kontrol, dan 2 sesi panjang (An-Naba utuh,
-Qahtani + Husary).
+Isi harness:
+- 326 kasus sintetis;
+- 40 ayat natural;
+- 40 ulangan natural + 40 kontrol;
+- 2 sesi panjang (An-Naba utuh, Qahtani + Husary).
 
-| Langkah 160 ms | Ketat | Lancar |
-| --- | --- | --- |
-| Recall terlewat / tertukar / lompat | 95 / 91 / 80% | 96 / 88 / 84% |
-| Alarm palsu Salah: semua / ayat natural / sesi panjang | 2,7 / 1,7 / **12,4%** | 2,0 / 1,7 / **6,6%** |
-| Alarm palsu Ragu | 5,4% | 3,4% |
-| Bunyi akibat ulangan (vs kontrol) | 5/40 | 3/40 |
-| Latensi Salah p50 / p95 | 1,3 / 4,2 s | 1,3 / 4,0 s |
-| Akhir kata → terbuka p50 / p95 | 86 / 945 ms | 82 / 924 ms |
-| Lompat → posisi ketemu (audio) p50 / p95 | 2,1 / 4,4 s | 2,1 / 5,0 s |
-
-Angka-angka ini menggantikan laporan pagi: alarm palsu yang dulu tampak rendah sebagian tersembunyi oleh bug START.
+Angka terkini ada di tabel "Putaran terbaru" di atas. Jalankan ulang dengan `:shared:testDebugUnitTest --rerun`. Hasil
+per set ada di `.cache/harness*/report.txt`, termasuk daftar kata Salah palsu sesi panjang dan porsi ق/ك.
 
 ## Yang belum atau tidak pasti
 
-- **Alarm palsu sesi panjang masih tinggi**, Ketat 12% dan Lancar 7% per kata (di HP ±10%).
-  - Penyebab utamanya ejaan model yang berbeda-beda per qari dan konteks.
-  - Perbaikan tuntasnya penyelarasan tingkat huruf, atau fine-tuning model ke ejaan Utsmani.
-  - **Saran:** jadikan Lancar sebagai mode default sampai itu selesai (belum saya ubah).
-- **Harakat tertukar tidak terdeteksi andal**, termasuk di Mode Ketat (ADR 0009).
+- **Barge-in:** membaca menimpa koreksi yang sedang berbunyi membuat kata-kata di jendela itu tidak terdengar oleh
+  penyelaras (uji feed: Salah palsu 12,9% dengan koreksi Langsung, 2,6% dengan koreksi Mati).
+- **Lompat ayat:** recall turun ke 76%, dan pemulihan posisi p50 2,9 s (sebelumnya 84%, 2,1 s).
+- **Harakat** tidak dinilai di mode mana pun (label Ketat menyatakannya).
+- **Uji ini memakai rekaman**, bukan mic sungguhan: satu qari (Qahtani), satu surat. Kesalahan di feed dibuat dengan
+  memotong audio.
 - Ambang noise floor +10 dB belum diuji di ruangan sungguhan.
 - Lisensi audio per kata belum dikonfirmasi. iOS belum dikompilasi. UI belum 60 fps.
 
@@ -135,6 +190,17 @@ Angka-angka ini menggantikan laporan pagi: alarm palsu yang dulu tampak rendah s
 
 Siapkan: Battery Saver mati, layar menyala, speaker HP. Nyalakan overlay debug (ketuk judul Pengaturan 5×). Setelah
 uji, tarik log sesi (perintah di atas) dan kirimkan ke saya bersama hasil centangnya.
+
+**Putaran terbaru (Salah palsu)**
+- [ ] **Bacaan benar, satu surat, Mode Lancar, koreksi Langsung.** Hitung tanda merah dan suara koreksi. Target: merah
+      ≤ 3 per 100 kata, suara ≤ 1 per 100 kata.
+- [ ] **Kata dengan ق/ك.** Catat setiap kata ق/ك yang masih ditandai (log mencatat apa yang terdengar).
+- [ ] **Lewati satu kata** dan **ganti satu kata** di beberapa ayat. Tanda merah harus muncul; suara koreksi untuk
+      sebagian besarnya.
+- [ ] **Barge-in.** Saat koreksi berbunyi, terus membaca. Catat apakah kata-kata sesudahnya ikut ditandai (batasan
+      yang sudah diketahui).
+- [ ] **Ketat vs Lancar.** Bacaan yang sama di kedua mode. Ketat boleh sedikit lebih banyak merah, tetapi tidak karena
+      harakat.
 
 **A. Jeda**
 1. [ ] **Sesi panjang.** Baca satu surat penuh (±5 menit) dengan HP yang sudah hangat. Penanda tidak boleh tertinggal
