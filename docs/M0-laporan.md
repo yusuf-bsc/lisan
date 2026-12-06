@@ -288,3 +288,25 @@ Pembanding desktop (Ryzen 5 5600U, Python onnxruntime 1.32 CPU, 4 thread): 160 m
 **Kesimpulan sementara: semua ukuran chunk gagal di Note 9 dengan model E.** Sesuai §3, pekerjaan berhenti di sini
 untuk keputusan pemilik produk. Mic live, latensi mic→token, memori, dan latensi pemutar koreksi native belum
 diukur (bench mic/player sudah ada di `BenchActivity`).
+
+### Lanjutan (2026-12-06): diagnosis dan model kuantisasi ulang
+
+- Dugaan "memproses ulang 70 frame cache" di atas **keliru**. Cache streaming bekerja dengan benar
+  (`cache_last_channel_len` naik 2→4→…→70). Biaya tetap per langkah berasal dari **`ConvInteger`**, yang memakan
+  58% waktu karena kernelnya tidak dioptimasi di ORT CPU.
+- Note 9 memang tidak punya `asimddp` (dot-product int8).
+- Model fp32 resmi dikuantisasi ulang hanya untuk MatMul (`tools/requantize.py`, ADR 0005). Akurasinya sama
+  dengan int8 asli (token error 23,8% di 30 klip desktop).
+
+| Note 9, int8 MatMul saja, 4 thread | 160 ms | 320 ms | 560 ms |
+| --- | --- | --- | --- |
+| p50 per tik (bench file, HP dingin) | 104 ms (65%) ❌ | 210 ms (66%) ❌ | **129 ms (23%) ✅** |
+
+- Pemakuan thread ke core besar tidak mengubah hasil (105 / 211 ms).
+- **Keputusan:** chunk 560 ms (aturan pemilik produk: hanya 560 ms yang lolos, lanjut §10).
+- Di aplikasi (layar Murojaah, mic live, UI berjalan, HP hangat setelah ±2 jam uji, core besar di 1,26 GHz):
+  inferensi p50 250–270 ms, p95 ±340 ms, capture→keputusan p50 ±270 ms. Ini masih real-time (±48% dari 560 ms).
+- Pemutar koreksi: play → sampel pertama keluar p50 16,8 ms, p95 23,6 ms. Decode Opus pertama ±100 ms per kata,
+  jadi suara di-preload di thread latar saat sesi mulai.
+- Memori (PSS): ±52 MB saat start, 65–85 MB di akhir bench mic.
+- Battery Saver atau layar terkunci membuat inferensi 8–25× lebih lambat (aplikasi dipindah ke core kecil).
