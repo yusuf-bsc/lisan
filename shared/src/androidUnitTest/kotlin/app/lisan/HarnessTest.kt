@@ -208,7 +208,7 @@ class HarnessTest {
         }
         for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }
         // §3 (owner): false corrections felt most on words with ق/ك: share of false Salah words with them vs all words
-        results.firstOrNull()?.let { r0 ->
+        if (!grid) for (r0 in results) run {
             fun qk(w: Int) = mushaf.words[w].letters.any { it == 'ق' || it == 'ك' }
             out.appendLine("Salah palsu sesi panjang (${r0.name}): ${r0.longFalse.size} kata, dengan ق/ك ${r0.longFalse.count(::qk)} " +
                 "(${100 * r0.longFalse.count(::qk) / maxOf(1, r0.longFalse.size)}%; dasar ${100 * r0.longOk.count(::qk) / maxOf(1, r0.longOk.size)}% dari semua kata)")
