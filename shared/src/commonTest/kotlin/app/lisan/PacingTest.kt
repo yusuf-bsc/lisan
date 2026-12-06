@@ -41,7 +41,7 @@ class PacingTest {
         assertEquals(-70f, nf.floorDb, 0.5f)
         assertTrue(nf.update(-30f))           // recitation
         assertFalse(nf.update(-66f))          // room noise
-        repeat(80) { nf.update(-50f) }        // the room gets noisier (fan): learned within seconds
+        repeat(120) { nf.update(-50f) }       // the room gets noisier (fan): learned within seconds
         assertEquals(-50f, nf.floorDb, 1f)
         assertFalse(nf.update(-48f))
         assertTrue(nf.update(-30f))

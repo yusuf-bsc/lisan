@@ -29,24 +29,28 @@ class Aligner(
 
     private class Hyp(
         val score: Float, val seg: Seg?, val start: Int,
-        val tokBest: Float, val wordMin: Float,       // current token's best goodness, worst finished token
-        val wordSum: Float = 0f, val nTok: Int = 0,   // sum and count of finished tokens
+        val tokBest: Float, val wordMin: Float,       // current token's best goodness, worst finished emitted token
+        val wordSum: Float = 0f, val nTok: Int = 0,   // sum and count of finished emitted tokens
+        val passSum: Float = 0f, val passed: Int = 0, // tokens passed without emission (count in the mean only)
+        val curPassed: Boolean = false,               // the current "token" is a passed one (tokBest unused)
     ) {
-        fun stay(score: Float, tokBest: Float = this.tokBest) = Hyp(score, seg, start, tokBest, wordMin, wordSum, nTok)
+        fun stay(score: Float, tokBest: Float = this.tokBest) = Hyp(score, seg, start, tokBest, wordMin, wordSum, nTok, passSum, passed, curPassed)
+        private fun closed() = if (curPassed) Triple(wordMin, wordSum, nTok) else Triple(min(wordMin, tokBest), wordSum + tokBest, nTok + 1)
         /** Next token starts; the current one (if any) is finished. */
         fun nextToken(score: Float, tok: Float, finishCurrent: Boolean): Hyp {
-            if (!finishCurrent) return Hyp(score, seg, start, tok, wordMin, wordSum, nTok)
-            return Hyp(score, seg, start, tok, min(wordMin, tokBest), wordSum + tokBest, nTok + 1)
+            val (m, s, n) = if (finishCurrent) closed() else Triple(wordMin, wordSum, nTok)
+            return Hyp(score, seg, start, tok, m, s, n, passSum, passed)
         }
-        /** The next token is skipped (not emitted by the model) with goodness [g]; then [tok] starts. */
-        fun skipToken(score: Float, g: Float, tok: Float, finishCurrent: Boolean): Hyp {
-            var m = wordMin; var sum = wordSum; var n = nTok
-            if (finishCurrent) { m = min(m, tokBest); sum += tokBest; n++ }
-            return Hyp(score, seg, start, tok, min(m, g), sum + g, n + 1)
+        /** The next token is passed (not emitted by the model) with goodness [g]. */
+        fun passToken(score: Float, g: Float, finishCurrent: Boolean): Hyp {
+            val (m, s, n) = if (finishCurrent) closed() else Triple(wordMin, wordSum, nTok)
+            return Hyp(score, seg, start, 0f, m, s, n, passSum + g, passed + 1, curPassed = true)
         }
-        val worst get() = min(wordMin, tokBest)
-        // mean token goodness: on natural recitation it halves false Salah vs the worst token at equal recall (STATUS.md)
-        val mean get() = (wordSum + tokBest) / (nTok + 1)
+        /** Worst emitted token (Ragu): a token the model did not emit is no evidence of doubt. */
+        val worst get() = if (curPassed) wordMin else min(wordMin, tokBest)
+        // mean token goodness (Salah), passed tokens included: on natural recitation it halves false Salah vs the worst
+        // token at equal recall (STATUS.md)
+        val mean get() = if (curPassed) (wordSum + passSum) / maxOf(1, nTok + passed) else (wordSum + tokBest + passSum) / (nTok + 1 + passed)
     }
 
     /** What the best path says after a frame. */
@@ -117,8 +121,9 @@ class Aligner(
         fun emis(e: Int): Float = if (cfg.strict) lp[off + e]
             else { var m = Float.NEGATIVE_INFINITY; for (g in letterGroup[e]) m = max(m, lp[off + g]); m }
         fun tokScore(e: Int): Float = if (!cfg.strict && harakatOnly[e]) 0f else emis(e) - maxAll
-        // a skipped harakat counts 0 in Lancar and as doubtful (Ragu, never Salah alone) in Ketat
-        fun skipGood(e: Int): Float = if (!harakatOnly[e]) -cfg.tokenSkip else if (cfg.strict) SKIPPED_HARAKAT_KETAT else 0f
+        // goodness of a passed token in the word score: a letter weighs like a clearly wrong token (a word passed
+        // whole is Salah, one letter of five is not); a harakat counts 0 in Lancar and as Ragu in Ketat
+        fun skipGood(e: Int): Float = if (!harakatOnly[e]) SKIPPED_LETTER else if (cfg.strict) SKIPPED_HARAKAT_KETAT else 0f
         fun relax(k: Int, h: Hyp) { val o = next[k]; if (o == null || h.score > o.score) next[k] = h }
 
         // enter word v at frame t (state 0 = leading blank, 1 = first token)
@@ -197,17 +202,13 @@ class Aligner(
                             relax(kk(ns), h.nextToken(h.score + emis(e), tokScore(e), finishCurrent = ss >= 1))
                         } else relax(kk(ns), h.stay(h.score + lp[off + blank]))
                     }
-                    // one token the model did not emit (connected recitation drops harakat and letters): skip it with a
-                    // penalty instead of stalling inside the word until it is forced through on a bad frame
+                    // a token the model did not emit (connected recitation drops harakat and letters; its spelling
+                    // differs): pass it with a penalty, landing in the blank after it, instead of stalling inside the
+                    // word until it is forced through on a bad frame. Chains for several tokens, the last one included.
                     if (tk.size >= 2) {
-                        val ns = if (ss % 2 == 1) ss + 4 else ss + 3
-                        val skipped = (ns - 2) / 2
-                        if (ns <= last - 1 && !(ss % 2 == 1 && tk[ss / 2] == tk[ns / 2])) {
-                            val e = tk[ns / 2]
-                            relax(kk(ns), h.skipToken(h.score - cfg.tokenSkip + emis(e), skipGood(tk[skipped]), tokScore(e), finishCurrent = ss >= 1))
-                        }
-                        if (ss == last - 3 || ss == last - 2) // the last token
-                            exits(w, h.nextToken(h.score - cfg.tokenSkip, skipGood(tk.last()), finishCurrent = true), true)
+                        val j = if (ss % 2 == 1) ss / 2 + 1 else ss / 2 // 0-based index of the token to pass
+                        if (j < tk.size)
+                            relax(kk(2 * j + 2), h.passToken(h.score - cfg.tokenSkip + lp[off + blank], skipGood(tk[j]), finishCurrent = ss >= 1))
                     }
                     if (ss >= last - 1) exits(w, h, true)
                     else if (ss >= 1) exits(w, h, false) // cut mid-word: only repeat targets apply
@@ -245,6 +246,7 @@ class Aligner(
         private const val STRIDE = 128
         private const val VAR = 32 // states per spelling variant inside a word
         private const val SKIPPED_HARAKAT_KETAT = -7f
+        private const val SKIPPED_LETTER = -10f
         private const val FILLER = 126
         private const val START = 127
         const val HARAKAT = "ًٌٍَُِّْٰٕٓٔۡۥۦ"
@@ -261,5 +263,5 @@ class AlignConfig(
     val fillerFrame: Float = 4f, // HarnessTest (natural, repeats and whole-surah sessions included), docs/STATUS.md
     val fillerBlank: Float = 3f,
     val beam: Float = 40f,
-    val tokenSkip: Float = 3f, // one expected token not emitted: path penalty and its goodness in the word score
+    val tokenSkip: Float = 3f, // path penalty for an expected token the model did not emit
 )

@@ -299,7 +299,7 @@ class Session(
             Aligner.Kind.WORD -> when {
                 seg.score >= cfg.okScore -> {
                     confirmGood(w, tMs)
-                    if (!reRead && seg.worst < cfg.suspectScore && states[w] == WordState.REVEALED) { // Ragu: one doubtful token
+                    if (!reRead && seg.worst < cfg.suspectScore && states[w] == WordState.REVEALED) { // Ragu: a doubtful token
                         states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.worst, tMs))
                     }
                 }
@@ -307,18 +307,21 @@ class Session(
                 seg.score >= cfg.errorScore -> if (states[w] != WordState.SUSPECT) {
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))
                 }
+                heardTxt.isBlank() -> skipped(w, startMs, endMs, tMs) // every token passed: the word was not said
                 else -> wrong(w, if (skeleton(heardTxt) == skeleton(words[w].norm)) ErrorKind.HARAKAT else ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs)
             }
             Aligner.Kind.SUBST -> if (!reRead) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs)
-            Aligner.Kind.SKIP -> if (!reRead) {
-                if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
-                states[w] = WordState.SKIPPED
-                errors += ErrorRecord(w, "skipped", null, startMs, endMs)
-                emit(RecitationEvent.WordSkipped(id(w), tMs))
-                requestCorrection(w, tMs)
-            }
+            Aligner.Kind.SKIP -> if (!reRead) skipped(w, startMs, endMs, tMs)
             else -> {}
         }
+    }
+
+    private fun skipped(w: Int, startMs: Long, endMs: Long, tMs: Long) {
+        if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
+        states[w] = WordState.SKIPPED
+        errors += ErrorRecord(w, "skipped", null, startMs, endMs)
+        emit(RecitationEvent.WordSkipped(id(w), tMs))
+        requestCorrection(w, tMs)
     }
 
     private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long) {

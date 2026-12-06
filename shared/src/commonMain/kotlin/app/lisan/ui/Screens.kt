@@ -294,7 +294,8 @@ fun SettingsScreen(app: AppState) {
 }
 
 @Composable
-private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = C.accent, inactiveTrackColor = C.surface3)
+private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = C.accent, inactiveTrackColor = C.surface3,
+    activeTickColor = C.onAccent, inactiveTickColor = C.muted)
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {

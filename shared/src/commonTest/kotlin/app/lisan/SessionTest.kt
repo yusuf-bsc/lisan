@@ -79,12 +79,13 @@ class SessionTest {
         assertEquals(WordState.REVEALED, r.session.states[4])
     }
 
-    // one wrong harakat is one token: Ragu (no sound) in Ketat, since the model's harakat are not reliable enough for Salah
-    @Test fun harakatSwapIsRaguInKetatButFineInLancar() {
+    // one wrong harakat is one token, and the model often leaves harakat out of correct recitation, so the aligner may
+    // pass it: never Salah or a correction sound for it (Ketat cannot promise a mark either, docs/STATUS.md)
+    @Test fun harakatSwapIsNeverSalah() {
         val wrong = intArrayOf(6, 7, 11) // w3 with kasra instead of fatha
         val frames = say(w(0), w(1), w(2), wrong, w(4), w(5))
         val ketat = run(frames)
-        assertEquals(WordState.SUSPECT, ketat.session.states[3])
+        assertTrue(ketat.session.states[3] in setOf(WordState.SUSPECT, WordState.REVEALED))
         assertTrue(ketat.events.none { it is RecitationEvent.WordError })
         val lancar = run(frames, SessionConfig(strict = false, correction = CorrectionMode.MATI))
         assertEquals(WordState.REVEALED, lancar.session.states[3], lancar.session.states.toList().toString())
