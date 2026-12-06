@@ -116,7 +116,7 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
         BasicText(helperText(m, ui, mic, bt), Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
             style = ui(14.sp, 400, C.text2).copy(textAlign = TextAlign.Center))
         ui.toast?.let { Toast(it) }
-        if (chrome) Row(Modifier.fillMaxWidth().height(112.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        if (chrome) Row(Modifier.fillMaxWidth().height(124.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             val hint = ui.hintLevel.values.maxOrNull() ?: 0
             ControlButton(Res.drawable.ikon_petunjuk, if (hint > 0) "Petunjuk $hint/3" else "Petunjuk", active = hint > 0) { if (started) m.hint() }
@@ -186,7 +186,7 @@ fun MicButton(state: MicState, level: Float, reducedMotion: Boolean, onClick: ()
                 hs.forEachIndexed { i, h -> val hh = h.dp.toPx() * g; drawRoundRect(C.accent, Offset(i * 6.dp.toPx(), (size.height - hh) / 2),
                     androidx.compose.ui.geometry.Size(3.dp.toPx(), hh), androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx())) }
             }
-            MicState.PAUSED -> BasicText("Dijeda sebentar", style = ui(13.sp, 500, C.text2))
+            MicState.PAUSED -> BasicText("Dijeda sebentar", style = ui(13.sp, 500, C.text2, 16.sp))
             else -> Spacer(Modifier.height(16.dp))
         }
     }
@@ -223,6 +223,7 @@ private fun DebugOverlay(m: Murojaah, app: AppState) {
     LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
     val lines = buildList {
         add("chunk ${app.settings.chunkMs} ms · route ${if (app.deps.player.isHighLatencyRoute()) "Bluetooth" else "lokal"} · t$tick")
+        add("mic ${(20 * kotlin.math.log10(m.level.value + 1e-9f)).toInt()} dBFS · kata ${m.session.wordsRead}")
         for ((k, v) in m.metrics.snapshot()) add("$k p50 ${v.first.fmt()} / p95 ${v.second.fmt()} ms")
         add("event: ${m.metrics.lastEvent}")
     }

@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,7 +138,6 @@ fun HomeScreen(app: AppState, scope: CoroutineScope) {
     val streak = remember(app.screen) { app.streak() }
     val active = plan.firstOrNull { it.doneScore == null }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val h = maxHeight
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to sky.stops[0], 0.279f to sky.stops[1], 0.62f to sky.stops[2], 1f to sky.stops[2])))
         if (sky.stars) Canvas(Modifier.fillMaxSize()) {
             for (i in 0 until 14) drawCircle(Color.White.copy(alpha = 0.6f), 1.2f, Offset(((i * 97) % 100) / 100f * size.width, ((i * 53) % 55) / 100f * size.height))
@@ -145,9 +145,12 @@ fun HomeScreen(app: AppState, scope: CoroutineScope) {
         // halo + moon/sun, masjid silhouette (tokens: masjid 150x170 at x=226,y=292 on a 390 frame)
         Box(Modifier.offset(x = maxWidth * 0.55f, y = 90.dp).size(170.dp).background(Brush.radialGradient(listOf(sky.halo, Color.Transparent)), CircleShape),
             contentAlignment = Alignment.Center) { Image(painterResource(sky.celestial), null, Modifier.size(52.dp)) }
-        Image(painterResource(sky.masjid), null, Modifier.offset(x = maxWidth - 164.dp, y = h * 0.62f - 170.dp).size(164.dp, 170.dp))
 
-        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+          Box(Modifier.weight(1f).fillMaxWidth()) {
+            // masjid base sits on the sheet's top edge, as in the design
+            Image(painterResource(sky.masjid), null, Modifier.align(Alignment.BottomEnd).size(164.dp, 170.dp))
+            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                 Box(Modifier.size(44.dp).clickable(role = Role.Button) { app.screen = Screen.SettingsScreen }, contentAlignment = Alignment.Center) {
                     Icon(painterResource(Res.drawable.ikon_pengaturan), "Pengaturan", tint = sky.text)
@@ -171,9 +174,11 @@ fun HomeScreen(app: AppState, scope: CoroutineScope) {
                     BasicText("Waktu ${sky.label}", style = ui(13.sp, 600, sky.pillText))
                 }
             }
+            }
+          }
             // schedule sheet
-            Column(Modifier.fillMaxWidth().padding(horizontal = 0.dp).background(Color(0x990B0B0C), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+            Column(Modifier.fillMaxWidth().background(Color(0x990B0B0C), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp, 4.dp).background(Color(0x4DFFFFFF), RoundedCornerShape(2.dp))) }
                 Spacer(Modifier.height(8.dp))
                 BasicText("Jadwal murojaah hari ini", style = ui(17.sp, 600, Color.White))

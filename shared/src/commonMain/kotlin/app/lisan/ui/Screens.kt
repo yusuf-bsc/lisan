@@ -270,7 +270,7 @@ fun SettingsScreen(app: AppState) {
                 Toggle("Tema layar depan ikuti waktu salat", s.fixedSky < 0) { app.update(s.copy(fixedSky = if (it) -1 else Sky.at(app.deps.localHour()).ordinal)) }
             }
             Group("Penyimak") {
-                Label("Model suara offline · terpasang di HP · 125 MB")
+                Label("Model suara offline · terpasang di HP · 166 MB")
                 Label("Langkah penyimak: ${s.chunkMs} ms")
             }
             Group("Lainnya") {

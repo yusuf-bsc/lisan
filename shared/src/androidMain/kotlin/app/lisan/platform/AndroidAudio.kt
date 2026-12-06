@@ -86,8 +86,14 @@ class AndroidCorrectionPlayer(private val context: Context, private val assetDir
 
     override val playing get() = job?.isAlive == true
 
+    // ~100 ms per clip on Note 9: decode in reading order on a background thread; a miss decodes in clip()
+    private val loader = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "lisan-preload")
+    }
+
     override fun preload(keys: Collection<String>) {
-        for (k in keys) if (!clips.containsKey(k)) decode(k)?.let { clips[k] = it }
+        val list = keys.toList()
+        loader.execute { for (k in list) if (!clips.containsKey(k)) decode(k)?.let { clips[k] = it } }
     }
 
     fun clip(key: String): ShortArray? = clips[key] ?: decode(key)?.also { clips[key] = it }
