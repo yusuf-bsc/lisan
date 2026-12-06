@@ -15,7 +15,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // phones only; drops emulator ABIs (~40 MB)
+        ndk { abiFilters += "arm64-v8a" } // 64-bit ARM phones only; drops armeabi-v7a and emulator ABIs
     }
     // keystore and passwords live outside the repo (~/.lisan/signing.properties); without it the release APK is unsigned
     val signing = File(System.getProperty("user.home"), ".lisan/signing.properties")
