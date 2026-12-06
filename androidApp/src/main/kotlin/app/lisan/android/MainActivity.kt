@@ -1,5 +1,6 @@
 package app.lisan.android
 
+import android.util.Log
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -55,15 +56,20 @@ class MainActivity : ComponentActivity() {
     private fun prepare(progress: (Float) -> Unit): Recognizer {
         val file = ModelFiles.ensure(applicationContext) { progress(it * 0.9f) }
         val rec = Recognizer(ModelFiles.spec(applicationContext), OrtAcousticModel(file.path, THREADS))
-        repeat(5) { rec.push(FloatArray(CHUNK)) } // warm-up so the first real chunk is not slow
+        // warm-up, and calibration: 320 ms ticks only if a 160 ms step leaves 40% headroom right now (a warm or
+        // throttled Note 9 runs ~2x slower, and 320 ms would then fall behind the mic); otherwise 560 ms
+        val ms = List(6) { val t = System.nanoTime(); rec.push(FloatArray(STEP)); (System.nanoTime() - t) / 1e6 }.drop(2).sorted()
+        rec.tickMs = if (ms[ms.size / 2] <= 0.6 * 160) 320 else 560
+        if (rec.tickMs == 560) repeat(3) { rec.push(FloatArray(8960)) }
+        Log.i("Lisan", "warm-up 160 ms step p50 ${ms[ms.size / 2]} ms -> tick ${rec.tickMs} ms")
         rec.reset()
         progress(1f)
         return rec
     }
 
     companion object {
-        /** Note 9 benchmark (docs/M0-laporan.md, "Native Note 9"): 4 threads; 560 ms is the only chunk within budget. */
+        /** Note 9 (docs/STATUS.md): 4 threads; a 320 ms tick runs as two 160 ms graph steps. */
         const val THREADS = 4
-        const val CHUNK = 8960
+        const val STEP = 2560
     }
 }

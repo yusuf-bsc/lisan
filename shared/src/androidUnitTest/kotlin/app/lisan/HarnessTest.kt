@@ -22,13 +22,14 @@ import kotlin.test.Test
 /**
  * §8 harness over .cache/harness (tools/make_harness.py). Prints recall per mistake type, false alarms on words read
  * correctly, corrections triggered by repeats, and detection latency as it would be on the phone
- * (event frame -> its 560 ms chunk is complete -> +INFER_MS inference, Note 9 p50).
+ * (event frame -> its tick is complete -> + inference per tick, Note 9 cold file bench p50). Runs every set that exists:
+ * .cache/harness (560 ms ticks) and .cache/harness-320 (320 ms = 2 x 160 ms steps, LISAN_CHUNK_MS=320).
  */
 class HarnessTest {
-    private val dir = File("../.cache/harness")
+    private var dir = File("../.cache/harness")
     private val modelDir = File("../.cache/models/streaming")
-    private val CHUNK_MS = 560
-    private val INFER_MS = 129
+    private var CHUNK_MS = 560
+    private var INFER_MS = 129
 
     private class FakePlayer : CorrectionPlayer {
         var plays = 0
@@ -159,8 +160,16 @@ class HarnessTest {
     private val debug = StringBuilder()
 
     @Test fun harness() {
+        for ((d, chunk, infer) in listOf(Triple("harness", 560, 129), Triple("harness-320", 320, 158))) {
+            dir = File("../.cache/$d"); CHUNK_MS = chunk; INFER_MS = infer
+            if (File(dir, "cases.json").exists()) harnessSet()
+        }
+    }
+
+    private fun harnessSet() {
         val cf = File(dir, "cases.json")
         if (!cf.exists() || !modelDir.exists()) { println("skip: run tools/make_harness.py first"); return }
+        debug.clear()
         val mushaf = Mushaf(File("src/commonMain/composeResources/files/juz30.json").readText())
         val vocab = Json.parseToJsonElement(File(modelDir, "quran_ctc_tokens.json").readText()).jsonObject["tokens"]!!
             .jsonArray.map { it.jsonPrimitive.content }.take(1024)

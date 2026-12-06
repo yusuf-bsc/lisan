@@ -45,7 +45,6 @@ data class Settings(
     val hideAyahNumbers: Boolean = true,
     val vibrate: Boolean = true,
     val textScale: Float = 1f,
-    val chunkMs: Int = 560, // Note 9: 160/320 ms exceed the 60% budget (docs/M0-laporan.md)
     val fixedSky: Int = -1,     // -1 follows the prayer time, otherwise index into Sky.entries
     val onboarded: Boolean = false,
 ) {
@@ -63,7 +62,6 @@ data class Settings(
                 hideAyahNumbers = g("hideAyahNumbers")?.toBoolean() ?: d.hideAyahNumbers,
                 vibrate = g("vibrate")?.toBoolean() ?: d.vibrate,
                 textScale = g("textScale")?.toFloat() ?: d.textScale,
-                chunkMs = g("chunkMs")?.toInt() ?: d.chunkMs,
                 fixedSky = g("fixedSky")?.toInt() ?: d.fixedSky,
                 onboarded = g("onboarded")?.toBoolean() ?: d.onboarded,
             )
@@ -76,7 +74,7 @@ data class Settings(
             q.putSetting("correction", correction.name); q.putSetting("volume", volume.toString())
             q.putSetting("strict", strict.toString()); q.putSetting("hideAyahNumbers", hideAyahNumbers.toString())
             q.putSetting("vibrate", vibrate.toString()); q.putSetting("textScale", textScale.toString())
-            q.putSetting("chunkMs", chunkMs.toString()); q.putSetting("fixedSky", fixedSky.toString())
+            q.putSetting("fixedSky", fixedSky.toString())
             q.putSetting("onboarded", onboarded.toString())
         }
     }
@@ -134,7 +132,7 @@ fun LisanApp(deps: AppDeps) {
 fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
     val rec = recognizer ?: return
     val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(),
-        chunkSamples = settings.chunkMs * 16, scope = scope)
+        chunkSamples = rec.tickMs * 16, scope = scope)
     screen = Screen.Reading(m)
     rangeSheet = false
 }

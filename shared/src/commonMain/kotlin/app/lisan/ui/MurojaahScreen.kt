@@ -222,7 +222,7 @@ private fun DebugOverlay(m: Murojaah, app: AppState) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
     val lines = buildList {
-        add("chunk ${app.settings.chunkMs} ms · route ${if (app.deps.player.isHighLatencyRoute()) "Bluetooth" else "lokal"} · t$tick")
+        add("chunk ${app.recognizer?.tickMs} ms · route ${if (app.deps.player.isHighLatencyRoute()) "Bluetooth" else "lokal"} · t$tick")
         add("mic ${(20 * kotlin.math.log10(m.level.value + 1e-9f)).toInt()} dBFS · kata ${m.session.wordsRead}")
         for ((k, v) in m.metrics.snapshot()) add("$k p50 ${v.first.fmt()} / p95 ${v.second.fmt()} ms")
         add("event: ${m.metrics.lastEvent}")

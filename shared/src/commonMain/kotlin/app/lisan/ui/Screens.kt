@@ -271,7 +271,7 @@ fun SettingsScreen(app: AppState) {
             }
             Group("Penyimak") {
                 Label("Model suara offline · terpasang di HP · 166 MB")
-                Label("Langkah penyimak: ${s.chunkMs} ms")
+                Label("Langkah penyimak: ${app.recognizer?.tickMs ?: "–"} ms")
             }
             Group("Lainnya") {
                 Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { app.screen = Screen.About }, contentAlignment = Alignment.CenterStart) {

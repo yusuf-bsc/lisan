@@ -44,6 +44,9 @@ class ModelSpec(configJson: String, basisLe: ByteArray, tokensJson: String) {
 class Recognizer(val spec: ModelSpec, private val model: AcousticModel) {
     private val frontend = spec.frontend()
 
+    /** Audio per tick: 320 (two 160 ms graph steps) or 560 ms, chosen by the platform from the warm-up speed. */
+    var tickMs = 560
+
     fun reset() { frontend.reset(); model.reset() }
 
     /** Returns log-probs [outFrames][vocabSize]; outFrames = rows. */
