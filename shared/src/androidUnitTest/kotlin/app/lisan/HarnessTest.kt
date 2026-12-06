@@ -44,7 +44,7 @@ class HarnessTest {
         val recall = HashMap<String, IntArray>()   // kind -> [hit, total]
         var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0; var repeatZone = 0
         var repeatCases = 0; var repeatCorrections = 0
-        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>()
+        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
         override fun toString() = buildString {
@@ -54,6 +54,7 @@ class HarnessTest {
             append(" (kata pertama $faFirst)")
             append(" | ulangan→koreksi $repeatCorrections/$repeatCases, di bagian yang diulang $repeatZone")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
+            append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
         }
         val score get() = recall.filterKeys { it != "jump" }.values.sumOf { it[0].toDouble() / maxOf(1, it[1]) } - 3.0 * faError / maxOf(1, okWords)
     }
@@ -85,6 +86,11 @@ class HarnessTest {
                 res.okWords++
                 if (mushaf.words[w].id in flaggedErr) { res.faError++; if (w == r[0]) res.faFirst++ }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
+            }
+            // §6 word end -> word revealed, on synthetic correct readings (natural clips have no word timings)
+            if (kind == "correct") for ((i, w) in seq.withIndex()) {
+                val end = ends.getOrNull(i) ?: continue
+                events.firstOrNull { it is RecitationEvent.WordConfirmed && it.wordId == mushaf.words[w].id }?.let { res.latReveal += avail(it.t) - end }
             }
             when (kind) {
                 "skip", "subst" -> for (w in labeled) {

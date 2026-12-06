@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     kotlin("android")
     kotlin("plugin.compose")
@@ -14,6 +16,13 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // phones only; drops emulator ABIs (~40 MB)
+    }
+    // keystore and passwords live outside the repo (~/.lisan/signing.properties); without it the release APK is unsigned
+    val signing = File(System.getProperty("user.home"), ".lisan/signing.properties")
+    if (signing.exists()) signingConfigs.create("release") {
+        val p = Properties().apply { signing.inputStream().use { load(it) } }
+        storeFile = File(p.getProperty("storeFile")); storePassword = p.getProperty("storePassword")
+        keyAlias = p.getProperty("keyAlias"); keyPassword = p.getProperty("keyPassword")
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
