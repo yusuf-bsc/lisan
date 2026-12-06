@@ -17,9 +17,9 @@ class SessionConfig(
     val volume: Float = 0.8f,
     // token goodness = log p expected − log p best (0 is clean). Salah uses the mean token goodness (Aligner.Seg.score),
     // Ragu the worst token (more sensitive, never plays a sound). Tuned by HarnessTest (§8, docs/STATUS.md).
-    val okScore: Float = -3f,
+    val okScore: Float = -4f,
     val suspectScore: Float = -6f,
-    val errorScore: Float = -6f,
+    val errorScore: Float = -8f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,       // silence mid-ayah before hint 1 (then 2x, 3x)
@@ -73,11 +73,12 @@ class Session(
         for (i in words.indices) a[i] = if (i > 0 && words[i - 1].verseKey == words[i].verseKey) a[i - 1] else i
     }
     private val aligner = Aligner(
-        tokens = range.map { words[it].tokens }, ayahStart = IntArray(range.count()) { maxOf(0, ayahStartAbs[base + it] - base) },
+        variants = range.map { words[it].variants }, ayahStart = IntArray(range.count()) { maxOf(0, ayahStartAbs[base + it] - base) },
         blank = blank, vocab = vocab, cfg = cfg.align,
     )
-    private val finder = PositionFinder(range.map { words[it].tokens })
-    private val spotter = AyahSpotter(range.map { words[it].tokens }, range.filter { ayahStartAbs[it] == it }.map { it - base }, blank)
+    // the finders match what the model emits, so they use its own spelling where known
+    private val finder = PositionFinder(range.map { words[it].tokens2 ?: words[it].tokens })
+    private val spotter = AyahSpotter(range.map { words[it].tokens2 ?: words[it].tokens }, range.filter { ayahStartAbs[it] == it }.map { it - base }, blank)
     private var spotting = true // the spotter runs from the last confirmed word (and from the session start)
 
     val states = Array(words.size) { WordState.HIDDEN }
@@ -188,10 +189,10 @@ class Session(
         if (spotting) {
             spotter.step(lp, off)
             val hit = spotter.best()
-            val expected = lastWord + 1
             when {
-                hit != null && !spotter.isExpected(hit) && base + hit.first !in expected - 8..expected + 3 -> {
-                    jump(expected, base + hit.first + maxOf(hit.second, 1) - 1, tMs); jumped = true
+                // only with evidence of leaving the text: a lagging path or a similar ayah opening is not a jump
+                hit != null && foreign != null && !spotter.isExpected(hit) && isJump(base + hit.first) -> {
+                    jump(lastWord + 1, base + hit.first + maxOf(hit.second, 1) - 1, tMs); jumped = true
                 }
                 hit != null || spotter.frames >= SPOT_FRAMES -> spotting = false // on track, or nothing clear
             }
@@ -200,8 +201,8 @@ class Session(
             val hit = finder.find(aligner.heard(if (foreign != null) maxOf(lastConfirmFrame + 1, f - 30) else f - 30, f))
             if (hit != null) {
                 val to = base + hit.word
-                val expected = lastWord + 1
-                if (to !in expected - 8..expected + 3) { jump(expected, to, tMs); jumped = true }
+                if (isJump(to)) { jump(lastWord + 1, to, tMs); jumped = true }
+                else if (lastWord >= base && (snap.word < 0 || snap.inFiller) && to > lastWord) { resync(to); jumped = true }
             }
         }
         if (!jumped) confirmed.maxOrNull()?.let { c -> foreignSinceConfirm(f, c + 1)?.let { earlySalah(it, c + 1, tMs) } }
@@ -238,9 +239,20 @@ class Session(
         val heardIds = aligner.heard(lastConfirmFrame + 1, f)
         if (heardIds.size < cfg.earlyTokens) return null
         // letters of the next 3 words and of the repeat targets behind (a repeat is not a substitution, §5.5)
-        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).flatMap { words[it].tokens.toList() }
+        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).flatMap { words[it].variants.flatMap { v -> v.toList() } }
             .joinToString("") { skeleton(vocab[it]) }
         return heardIds.takeIf { ids -> ids.count { skeleton(vocab[it]).let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens }
+    }
+
+    /**
+     * A position is a jump when it is outside the current ayah (and the 8 words before it: repeats are the aligner's,
+     * §5.5) and more than 3 words ahead of where the reciter is now. "Now" is the word on the best path or the newest
+     * confirmed one; lastWord lags a word or more (decided only when the next word starts).
+     */
+    private fun isJump(to: Int): Boolean {
+        val cur = maxOf(readTo(), marker, lastWord)
+        if (cur < base) return to !in base - 8..base + 3
+        return to !in ayahStartAbs[cur] - 8..cur + 3
     }
 
     /** Last word read: the path's decided word, or the newly confirmed one just ahead of it. */
@@ -383,7 +395,7 @@ class Session(
         correctingPrev = states[mark]
         correctingWord = mark
         states[mark] = WordState.CORRECTING
-        playedTokens = ws.flatMap { words[it].tokens.toList() }.toSet()
+        playedTokens = ws.flatMap { words[it].variants.flatMap { v -> v.toList() } }.toSet()
         bargeIn = 0
         playStartNs = nowNs()
         gateEndNs = Long.MAX_VALUE
@@ -429,7 +441,7 @@ class Session(
     private fun correctSilently(ws: List<Int>) {
         val p = player ?: return
         playStartNs = nowNs(); gateEndNs = Long.MAX_VALUE
-        playedTokens = ws.flatMap { words[it].tokens.toList() }.toSet()
+        playedTokens = ws.flatMap { words[it].variants.flatMap { v -> v.toList() } }.toSet()
         if (!p.play(ws.map { words[it].audioKey }, cfg.volume) { gateEndNs = it + cfg.gateTailMs * 1_000_000L }) gateEndNs = Long.MIN_VALUE
     }
 
@@ -448,6 +460,18 @@ class Session(
             val ws = (expected until minOf(expected + 3, range.last + 1)).filter { words[it].verseKey == words[expected].verseKey }
             if (cfg.correction == CorrectionMode.LANGSUNG && ws.isNotEmpty() && !holding) correct(ws, expected, tMs)
         }
+    }
+
+    /**
+     * Lost but the finder puts the reciter close ahead: follow them without a banner or correction. The words passed
+     * while lost are shown as read; they were not checked.
+     */
+    private fun resync(to: Int) {
+        for (w in lastWord + 1..to) if (states[w] == WordState.HIDDEN || states[w] == WordState.SUSPECT) { states[w] = WordState.REVEALED; confirmed += w }
+        aligner.reset(to + 1 - base, keepFurthest = true)
+        lastWord = to; maxReached = maxOf(maxReached, to)
+        lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1
+        spotter.reset(to + 1 - base); spotting = true
     }
 
     /** Banner "Kembali": continue from where the reciter should be. */

@@ -15,7 +15,7 @@ import kotlin.math.min
  * 0 = the model heard exactly the expected tokens.
  */
 class Aligner(
-    private val tokens: List<IntArray>,   // expected tokens per word, reading order
+    private val variants: List<List<IntArray>>, // accepted token spellings per word (≤ 3, ≤ 15 tokens each), reading order
     private val ayahStart: IntArray,      // index of the first word of each word's ayah
     private val blank: Int,
     vocab: List<String>,
@@ -38,6 +38,12 @@ class Aligner(
             if (!finishCurrent) return Hyp(score, seg, start, tok, wordMin, wordSum, nTok)
             return Hyp(score, seg, start, tok, min(wordMin, tokBest), wordSum + tokBest, nTok + 1)
         }
+        /** The next token is skipped (not emitted by the model) with goodness [g]; then [tok] starts. */
+        fun skipToken(score: Float, g: Float, tok: Float, finishCurrent: Boolean): Hyp {
+            var m = wordMin; var sum = wordSum; var n = nTok
+            if (finishCurrent) { m = min(m, tokBest); sum += tokBest; n++ }
+            return Hyp(score, seg, start, tok, min(m, g), sum + g, n + 1)
+        }
         val worst get() = min(wordMin, tokBest)
         // mean token goodness: on natural recitation it halves false Salah vs the worst token at equal recall (STATUS.md)
         val mean get() = (wordSum + tokBest) / (nTok + 1)
@@ -58,7 +64,7 @@ class Aligner(
         val blankRun: Int,          // consecutive blank-dominant frames
     )
 
-    private val nWords = tokens.size
+    private val nWords = variants.size
     private val letterGroup: Array<IntArray>   // tokens with the same letters ignoring harakat (Lancar)
     private val harakatOnly: BooleanArray
     private var hyps = HashMap<Int, Hyp>()
@@ -67,6 +73,7 @@ class Aligner(
     var furthest = -1; private set
     private var blankRun = 0
     private var rangeStart = 0
+    private var startAt = 0 // word expected after the last reset: the START state lives only until it is reached
 
     init {
         val skel = vocab.map { it.filter { c -> c !in HARAKAT } }
@@ -81,6 +88,7 @@ class Aligner(
         hyps = HashMap()
         rangeStart = if (keepFurthest) rangeStart else at
         if (!keepFurthest) furthest = at - 1
+        startAt = at
         hyps[key(at - 1, START)] = Hyp(0f, null, frame, 0f, 0f)
     }
 
@@ -109,14 +117,17 @@ class Aligner(
         fun emis(e: Int): Float = if (cfg.strict) lp[off + e]
             else { var m = Float.NEGATIVE_INFINITY; for (g in letterGroup[e]) m = max(m, lp[off + g]); m }
         fun tokScore(e: Int): Float = if (!cfg.strict && harakatOnly[e]) 0f else emis(e) - maxAll
+        // a skipped harakat counts 0 in Lancar and as doubtful (Ragu, never Salah alone) in Ketat
+        fun skipGood(e: Int): Float = if (!harakatOnly[e]) -cfg.tokenSkip else if (cfg.strict) SKIPPED_HARAKAT_KETAT else 0f
         fun relax(k: Int, h: Hyp) { val o = next[k]; if (o == null || h.score > o.score) next[k] = h }
 
         // enter word v at frame t (state 0 = leading blank, 1 = first token)
         fun enter(v: Int, base: Float, seg: Seg?) {
             if (v < 0 || v >= nWords) return
-            relax(key(v, 0), Hyp(base + lp[off + blank], seg, t, 0f, 0f))
-            val e = tokens[v][0]
-            relax(key(v, 1), Hyp(base + emis(e), seg, t, tokScore(e), 0f))
+            for ((vi, tk) in variants[v].withIndex()) {
+                relax(key(v, vi * VAR), Hyp(base + lp[off + blank], seg, t, 0f, 0f))
+                relax(key(v, vi * VAR + 1), Hyp(base + emis(tk[0]), seg, t, tokScore(tk[0]), 0f))
+            }
         }
         fun enterFiller(v: Int, base: Float, seg: Seg?) {
             if (v < 0 || v >= nWords) return
@@ -159,7 +170,9 @@ class Aligner(
             val s = k % STRIDE
             when {
                 s == START -> { // before the first expected word: silence or anything (isti'adzah, basmalah)
-                    relax(k, Hyp(h.score + max(lp[off + blank], maxAll - cfg.fillerFrame), null, t, 0f, 0f))
+                    // once reading reached the start word this "anything" state is gone: it is cheaper than the filler
+                    // and only leads back to the start word, so a long session could lock into it
+                    if (furthest < startAt) relax(k, Hyp(h.score + max(lp[off + blank], maxAll - cfg.fillerFrame), null, t, 0f, 0f))
                     enter(w + 1, h.score, null)
                 }
                 s == FILLER -> {
@@ -168,22 +181,36 @@ class Aligner(
                     enter(w + 1, h.score, Seg(h.seg, w, Kind.SUBST, Float.NEGATIVE_INFINITY, h.start, t - 1))
                 }
                 else -> {
-                    val tk = tokens[w]
+                    val vi = s / VAR; val ss = s % VAR // spelling variant, state inside it
+                    val tk = variants[w][vi]
                     val last = 2 * tk.size
+                    fun kk(n: Int) = key(w, vi * VAR + n)
                     // stay
-                    if (s % 2 == 0) relax(k, h.stay(h.score + lp[off + blank]))
-                    else { val e = tk[s / 2]; relax(k, h.stay(h.score + emis(e), max(h.tokBest, tokScore(e)))) }
-                    // advance to the next token (from blank s even -> s+1, or token -> token skipping the blank)
-                    for (ns in intArrayOf(s + 1, s + 2)) {
-                        if (ns > last || ns % 2 == 0 && ns == s + 2) continue
+                    if (ss % 2 == 0) relax(k, h.stay(h.score + lp[off + blank]))
+                    else { val e = tk[ss / 2]; relax(k, h.stay(h.score + emis(e), max(h.tokBest, tokScore(e)))) }
+                    // advance to the next token (from blank ss even -> ss+1, or token -> token skipping the blank)
+                    for (ns in intArrayOf(ss + 1, ss + 2)) {
+                        if (ns > last || ns % 2 == 0 && ns == ss + 2) continue
                         if (ns % 2 == 1) {
                             val e = tk[ns / 2]
-                            if (ns == s + 2 && s % 2 == 1 && tk[s / 2] == e) continue // CTC: repeated token needs a blank
-                            relax(key(w, ns), h.nextToken(h.score + emis(e), tokScore(e), finishCurrent = s >= 1))
-                        } else relax(key(w, ns), h.stay(h.score + lp[off + blank]))
+                            if (ns == ss + 2 && ss % 2 == 1 && tk[ss / 2] == e) continue // CTC: repeated token needs a blank
+                            relax(kk(ns), h.nextToken(h.score + emis(e), tokScore(e), finishCurrent = ss >= 1))
+                        } else relax(kk(ns), h.stay(h.score + lp[off + blank]))
                     }
-                    if (s >= last - 1) exits(w, h, true)
-                    else if (s >= 1) exits(w, h, false) // cut mid-word: only repeat targets apply
+                    // one token the model did not emit (connected recitation drops harakat and letters): skip it with a
+                    // penalty instead of stalling inside the word until it is forced through on a bad frame
+                    if (tk.size >= 2) {
+                        val ns = if (ss % 2 == 1) ss + 4 else ss + 3
+                        val skipped = (ns - 2) / 2
+                        if (ns <= last - 1 && !(ss % 2 == 1 && tk[ss / 2] == tk[ns / 2])) {
+                            val e = tk[ns / 2]
+                            relax(kk(ns), h.skipToken(h.score - cfg.tokenSkip + emis(e), skipGood(tk[skipped]), tokScore(e), finishCurrent = ss >= 1))
+                        }
+                        if (ss == last - 3 || ss == last - 2) // the last token
+                            exits(w, h.nextToken(h.score - cfg.tokenSkip, skipGood(tk.last()), finishCurrent = true), true)
+                    }
+                    if (ss >= last - 1) exits(w, h, true)
+                    else if (ss >= 1) exits(w, h, false) // cut mid-word: only repeat targets apply
                 }
             }
         }
@@ -199,14 +226,15 @@ class Aligner(
         val w = bestK / STRIDE - 1
         val s = bestK % STRIDE
         val inFiller = s == FILLER
-        if (!inFiller && s != START && s >= 1) furthest = max(furthest, w)
-        val tokensDone = if (s == START || inFiller) 0 else (s + 1) / 2
+        val ss = s % VAR
+        if (!inFiller && s != START && ss >= 1) furthest = max(furthest, w)
+        val tokensDone = if (s == START || inFiller) 0 else (ss + 1) / 2
         return Snapshot(
             frame = t, word = if (s == START) -1 else w, inFiller = inFiller,
             fillerFrames = if (inFiller) t - bh.start + 1 else 0,
-            tokensDone = tokensDone, tokensTotal = if (w in 0 until nWords) tokens[w].size else 0,
-            runningScore = if (s >= 1 && !inFiller && s != START) bh.mean else 0f,
-            runningWorst = if (s >= 1 && !inFiller && s != START) bh.worst else 0f,
+            tokensDone = tokensDone, tokensTotal = if (w in 0 until nWords && !inFiller && s != START) variants[w][s / VAR].size else 0,
+            runningScore = if (ss >= 1 && !inFiller && s != START) bh.mean else 0f,
+            runningWorst = if (ss >= 1 && !inFiller && s != START) bh.worst else 0f,
             trail = bh.seg, furthest = furthest, blankRun = blankRun,
         )
     }
@@ -215,6 +243,8 @@ class Aligner(
 
     companion object {
         private const val STRIDE = 128
+        private const val VAR = 32 // states per spelling variant inside a word
+        private const val SKIPPED_HARAKAT_KETAT = -7f
         private const val FILLER = 126
         private const val START = 127
         const val HARAKAT = "ًٌٍَُِّْٰٕٓٔۡۥۦ"
@@ -228,7 +258,8 @@ class AlignConfig(
     val repeatPenalty: Float = 6f,
     val repeatBack: Int = 7,
     val fillerEnter: Float = 4f,
-    val fillerFrame: Float = 2.5f, // HarnessTest grid (natural recitation included), docs/STATUS.md
+    val fillerFrame: Float = 4f, // HarnessTest (natural, repeats and whole-surah sessions included), docs/STATUS.md
     val fillerBlank: Float = 3f,
     val beam: Float = 40f,
+    val tokenSkip: Float = 3f, // one expected token not emitted: path penalty and its goodness in the word score
 )

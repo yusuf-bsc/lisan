@@ -20,7 +20,10 @@ class Word(
     val tokens: IntArray,
     val norm: String,
     val hizb: Int,
+    val tokens2: IntArray? = null, // the model's own spelling of the word, when it differs (tools/observe_tokens.py)
 ) {
+    /** Accepted token spellings: canonical (quran.json) and, if any, as the model writes it in streaming use. */
+    val variants get() = listOfNotNull(tokens, tokens2)
     val surah = verseKey.substringBefore(':').toInt()
     val ayah = verseKey.substringAfter(':').toInt()
     /** File key of the reciter's word audio. */
@@ -54,6 +57,7 @@ class Mushaf(json: String) {
             tokens = o["tokens"]?.jsonArray?.map { t -> t.jsonPrimitive.int }?.toIntArray() ?: IntArray(0),
             norm = o["norm"]?.jsonPrimitive?.content ?: "",
             hizb = o["hizb"]?.jsonPrimitive?.int ?: 0,
+            tokens2 = o["tokens2"]?.jsonArray?.map { t -> t.jsonPrimitive.int }?.toIntArray(),
         )
     }
     /** Recitable words only, reading order. Index into this list = word index used by the aligner. */

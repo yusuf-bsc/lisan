@@ -15,7 +15,10 @@ def pct(xs, q):
     return xs[int((len(xs) - 1) * q)] if xs else -1
 
 def main():
-    rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]
+    rows = []
+    for l in open(sys.argv[1], encoding='utf-8'):
+        try: rows.append(json.loads(l))
+        except ValueError: pass  # a line cut short when the app was killed
     head = rows[0]
     steps = [r for r in rows if 'step' in r and 'lag' in r]
     events = [r for r in rows if 'ev' in r]

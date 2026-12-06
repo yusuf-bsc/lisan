@@ -116,7 +116,9 @@ private class FileSessionLog(dir: File) : SessionLog {
         .also { d -> d.listFiles()?.sortedByDescending { it.name }?.drop(9)?.forEach { it.delete() } }
         .let { File(it, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".jsonl").bufferedWriter() }
     private var closed = false
+    private var lines = 0
 
-    @Synchronized override fun line(json: String) { if (!closed) { out.write(json); out.newLine() } }
+    // flushed every second or so: the log must survive the app being killed mid-session
+    @Synchronized override fun line(json: String) { if (!closed) { out.write(json); out.newLine(); if (++lines % 16 == 0) out.flush() } }
     @Synchronized override fun close() { if (!closed) { closed = true; out.close() } }
 }

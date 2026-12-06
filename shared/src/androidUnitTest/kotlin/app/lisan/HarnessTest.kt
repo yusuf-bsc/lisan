@@ -44,6 +44,7 @@ class HarnessTest {
     class Result(val name: String) {
         val recall = HashMap<String, IntArray>()   // kind -> [hit, total]
         var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0
+        val long = IntArray(4) // whole-surah sessions: [cases, false jumps, hints, finished]
         val faByKind = sortedMapOf<String, IntArray>() // kind -> [words read correctly, Salah on them]
         val repeats = sortedMapOf<String, IntArray>() // kind -> [cases, any sound, sound after the breath pause, mark in repeated stretch]
         val soundsAfterPause = HashMap<String, HashMap<String, Set<String>>>() // kind -> clip -> words sounded after the pause
@@ -60,6 +61,7 @@ class HarnessTest {
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
             append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
             for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
+            if (long[0] > 0) append(" | SESI PANJANG ${long[0]}: lompat palsu ${long[1]}, petunjuk ${long[2]}, selesai ${long[3]}")
             append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
@@ -113,6 +115,14 @@ class HarnessTest {
                 events.firstOrNull { it is RecitationEvent.WordConfirmed && it.wordId == mushaf.words[w].id }?.let { res.latReveal += avail(it.t) - end }
             }
             when (kind) {
+                "long" -> {
+                    res.long[0]++
+                    res.long[1] += events.count { it is RecitationEvent.PositionJump }
+                    res.long[2] += events.count { it is RecitationEvent.Stall }
+                    if (s.uiState.value.finished) res.long[3]++
+                    if (File(dir, "DEBUG").exists()) events.filter { it is RecitationEvent.PositionJump || it is RecitationEvent.WordError || it is RecitationEvent.Stall }
+                        .forEach { e -> debug.appendLine("LONG ${c["clip"]} " + "$e".replace(Regex("(wordId|from|to)=([0-9]+)")) { m -> m.groupValues[1] + "=" + (mushaf.indexOf[m.groupValues[2]]!! - r[0]) }) }
+                }
                 "skip", "subst" -> for (w in labeled) {
                     val id = mushaf.words[w].id
                     res.hit(kind, id in flaggedErr)

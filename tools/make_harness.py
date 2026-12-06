@@ -6,6 +6,7 @@ mistakes, plus real EveryAyah Qahtani clips read correctly. Each case is run thr
 
     tools/.venv/Scripts/python tools/make_harness.py [n_ayahs=60]
     tools/.venv/Scripts/python tools/make_harness.py natural   # adds natural repeat cases to an existing set
+    tools/.venv/Scripts/python tools/make_harness.py long      # adds two whole-surah sessions
 Output: .cache/harness/{cases.json, NNN.bin (float32 [frames][1025])}
 Harakat swaps cannot be synthesized from recorded words, so they are not part of the harness.
 """
@@ -211,8 +212,37 @@ def natural_repeats(n=40):
     print(made, 'natural repeat cases ->', OUT)
 
 
+def long_sessions():
+    """Whole surah An-Naba read correctly (Qahtani, Husary) with 400 ms between ayat: long-session false alarms and
+    false position jumps (a few ayat per case hide them)."""
+    words = [w for w in json.load(open(DATA, encoding='utf-8'))['words'] if w['char_type_name'] == 'word']
+    sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
+    cases = [c for c in json.load(open(os.path.join(OUT, 'cases.json'))) if c['kind'] != 'long']
+    for reciter in ('qahtani', 'husary'):
+        parts, seq, ends, t = [np.zeros(16 * 1500, np.float32)], [], [], 1500
+        for a in range(1, 41):
+            x = np.fromfile(os.path.join(ROOT, 'public', 'bench-audio', reciter, '078%03d.f32' % a), np.float32)
+            ws = [i for i, w in enumerate(words) if w['verse_key'] == f'78:{a}']
+            seq += ws; ends += [None] * (len(ws) - 1) + [t + len(x) // 16]   # only ayah ends are known
+            parts += [x, np.zeros(16 * 400, np.float32)]; t += len(x) // 16 + 400
+        parts.append(np.zeros(16 * 3000, np.float32))
+        aud = np.concatenate(parts)
+        s = R.Stream(sess); n = (len(aud) // CHUNK + 1) * CHUNK
+        aud = np.concatenate([aud, np.zeros(n - len(aud), np.float32)])
+        lp = np.concatenate([s.step(aud[o:o + CHUNK])[0] for o in range(0, n, CHUNK)]).astype('<f4')
+        i = len(cases)
+        lp.tofile(os.path.join(OUT, f'{i:03d}.bin'))
+        r78 = [i for i, w in enumerate(words) if w['verse_key'].startswith('78:')]
+        cases.append({'id': i, 'kind': 'long', 'range': [r78[0], r78[-1]], 'frames': int(lp.shape[0]), 'labels': {},
+                      'seq': seq, 'ends': ends, 'clip': reciter + '/078'})
+        print(reciter, 'long', lp.shape[0], 'frames', flush=True)
+    json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))
+
+
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'natural':
+    if len(sys.argv) > 1 and sys.argv[1] == 'long':
+        long_sessions()
+    elif len(sys.argv) > 1 and sys.argv[1] == 'natural':
         natural_repeats()
     else:
         main()
