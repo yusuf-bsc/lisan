@@ -87,6 +87,8 @@ class Murojaah(
                 recording += ShortArray(pcm.size) { (pcm[it].coerceIn(-1f, 1f) * 32767).toInt().toShort() }
                 var e = 0f; for (x in pcm) e += x * x
                 level.value = sqrt(e / pcm.size)
+                // shortcut: fixed −45 dBFS speech gate (Note 9 room noise ≈ −70); make it adaptive if real rooms disagree
+                val voiced = level.value > 0.0056f
                 // graph modes are 160 or 560 ms; a 320 ms tick runs two 160 ms steps
                 val step = if (pcm.size == 8960) 8960 else 2560
                 for (o in 0 until pcm.size step step) {
@@ -98,7 +100,7 @@ class Murojaah(
                     samples += step
                     val endMs = samples * 1000 / Recognizer.SAMPLE_RATE
                     for (f in 0 until frames) {
-                        session.onFrame(lp, f * v, endMs - (frames - 1 - f) * Recognizer.FRAME_MS, cap)
+                        session.onFrame(lp, f * v, endMs - (frames - 1 - f) * Recognizer.FRAME_MS, cap, voiced)
                     }
                     metrics.add("align", (nowNs() - t1) / 1e6)
                 }

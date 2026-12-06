@@ -158,7 +158,7 @@ def natural_repeats(n=40):
     man = json.load(open(os.path.join(ROOT, 'public', 'bench-audio', 'manifest.json'), encoding='utf-8'))['clips']
     sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
     cases = json.load(open(os.path.join(OUT, 'cases.json')))
-    cases = [c for c in cases if c['kind'] != 'repeat_nat']
+    cases = [c for c in cases if c['kind'] not in ('repeat_nat', 'pause_nat')]
     r2 = random.Random(11)
 
     def logprobs(aud):
@@ -187,19 +187,22 @@ def natural_repeats(n=40):
         seg = [a[cuts[i]:cuts[i + 1]] for i in range(len(ws))]
         p = r2.randint(3, len(ws) - 1)
         back = r2.randint(2, min(6, p))
-        order = list(range(p)) + [None] + list(range(p - back, len(ws)))
-        out, ends, t = [np.zeros(16 * 800, np.float32)], [], 800
-        for i in order:
-            if i is None:
-                out.append(np.zeros(16 * 700, np.float32)); t += 700; ends.append(None); continue
-            out.append(seg[i]); t += len(seg[i]) // 16; ends.append(t)
-        out.append(np.zeros(16 * 1500, np.float32))
-        lp2, _ = logprobs(np.concatenate(out))
-        i = len(cases)
-        lp2.astype('<f4').tofile(os.path.join(OUT, f'{i:03d}.bin'))
         nxt = ayahs.get(words[ws[-1] + 1]['verse_key'], []) if ws[-1] + 1 < len(words) else []
-        cases.append({'id': i, 'kind': 'repeat_nat', 'range': [ws[0], (nxt or ws)[-1]], 'frames': int(lp2.shape[0]),
-                      'labels': {}, 'seq': [ws[x] if x is not None else -1 for x in order], 'ends': ends, 'clip': c['id']})
+        # the repeat, and its control: same cuts and breath pause, read straight on (sounds the repeat itself causes =
+        # sounds in repeat_nat minus those in its pause_nat pair)
+        for kind, order in (('repeat_nat', list(range(p)) + [None] + list(range(p - back, len(ws)))),
+                            ('pause_nat', list(range(p)) + [None] + list(range(p, len(ws))))):
+            out, ends, t = [np.zeros(16 * 800, np.float32)], [], 800
+            for i in order:
+                if i is None:
+                    out.append(np.zeros(16 * 700, np.float32)); t += 700; ends.append(None); continue
+                out.append(seg[i]); t += len(seg[i]) // 16; ends.append(t)
+            out.append(np.zeros(16 * 1500, np.float32))
+            lp2, _ = logprobs(np.concatenate(out))
+            i = len(cases)
+            lp2.astype('<f4').tofile(os.path.join(OUT, f'{i:03d}.bin'))
+            cases.append({'id': i, 'kind': kind, 'range': [ws[0], (nxt or ws)[-1]], 'frames': int(lp2.shape[0]),
+                          'labels': {}, 'seq': [ws[x] if x is not None else -1 for x in order], 'ends': ends, 'clip': c['id']})
         made += 1
         print(vk, c['reciter'], 'p', p, 'back', back, flush=True)
     json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))

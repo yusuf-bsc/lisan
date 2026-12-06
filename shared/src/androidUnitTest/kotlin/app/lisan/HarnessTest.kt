@@ -45,6 +45,11 @@ class HarnessTest {
         var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0
         val faByKind = sortedMapOf<String, IntArray>() // kind -> [words read correctly, Salah on them]
         val repeats = sortedMapOf<String, IntArray>() // kind -> [cases, any sound, sound after the breath pause, mark in repeated stretch]
+        val soundsAfterPause = HashMap<String, HashMap<String, Set<String>>>() // kind -> clip -> words sounded after the pause
+        /** natural repeat cases with a sound on a word its pause-only control (same audio, no repeat) did not sound */
+        val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
+            (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
+        val repeatCaused get() = repeatCausedClips.size
         val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
@@ -54,6 +59,7 @@ class HarnessTest {
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
             append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
             for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
+            append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
         }
@@ -76,7 +82,16 @@ class HarnessTest {
             val events = ArrayList<RecitationEvent>()
             val player = FakePlayer()
             val s = Session(mushaf, r[0]..r[1], vocab, blank, player, cfg) { events += it }
-            for (f in 0 until frames) s.onFrame(lp, f * (blank + 1), (f + 1) * 80L, 0L)
+            // speech spans from the case timing (the app gets this from the mic level): word i runs from the previous
+            // end (+700 ms after a pause) to its own end; natural whole-ayah clips are speech between the 800/1500 ms pads
+            val spans = ArrayList<LongRange>()
+            var prev = 800L; var afterPause = false
+            for (e in ends) { if (e == null) { afterPause = true; continue }; spans += (prev + if (afterPause) 700 else 0)..e.toLong(); prev = e.toLong(); afterPause = false }
+            if (ends.isEmpty()) spans += 800L..frames * 80L - 1500
+            for (f in 0 until frames) {
+                val t = (f + 1) * 80L
+                s.onFrame(lp, f * (blank + 1), t, 0L, voiced = spans.any { t in it.first..it.last + 560 }) // one 560 ms chunk of slack
+            }
             fun avail(t: Long) = (ceil(t / CHUNK_MS.toDouble()) * CHUNK_MS).toLong() + INFER_MS
             val flaggedErr = events.filter { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }.map {
                 if (it is RecitationEvent.WordError) it.wordId else (it as RecitationEvent.WordSkipped).wordId }.toSet()
@@ -111,12 +126,17 @@ class HarnessTest {
                     val to = labels["jump_to"]!!.jsonPrimitive.int
                     res.hit("jump", events.any { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 })
                 }
-                "repeat", "repeat_nat" -> {
+                "repeat", "repeat_nat", "pause_nat" -> {
                     val st = res.repeats.getOrPut(kind) { IntArray(4) }
                     st[0]++
                     // sounds: voice corrections and level-2 hints; "after the pause" = caused by the repeat
                     val pauseMs = ends[seq.indexOf(-1) - 1]!!.toLong()
-                    val sounds = events.filter { it is RecitationEvent.CorrectionPlayed || it is RecitationEvent.Stall && it.level == 2 }.map { it.t }
+                    val soundEv = events.filter { it is RecitationEvent.CorrectionPlayed || it is RecitationEvent.Stall && it.level == 2 }
+                    val sounds = soundEv.map { it.t }
+                    c["clip"]?.jsonPrimitive?.content?.let { clip ->
+                        res.soundsAfterPause.getOrPut(kind) { HashMap() }[clip] = soundEv.filter { it.t > pauseMs }
+                            .map { if (it is RecitationEvent.CorrectionPlayed) it.wordId else (it as RecitationEvent.Stall).wordId }.toSet()
+                    }
                     val twice = seq.filter { it >= 0 }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
                     if (twice.any { mushaf.words[it].id in flaggedErr }) st[3]++
                     if (sounds.any { it > pauseMs }) st[2]++

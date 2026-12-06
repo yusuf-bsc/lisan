@@ -23,6 +23,8 @@ class SessionConfig(
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,
     val lostFrames: Int = 15,
+    val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
+    val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
     val align: AlignConfig = AlignConfig(strict = strict),
 )
 
@@ -103,6 +105,17 @@ class Session(
     private val queued = ArrayList<Int>()
     private var stallLevel = 0
     private var silentSinceMs = -1L
+    private var lastVoicedMs = -1L
+
+    // §5.5: after a breath pause, Salah/skip marks and jump corrections wait until the reading is back on track
+    // (2 good words past everything held), so a repeat (waqf then ibtida') settles before anything sounds.
+    private class Held(val w: Int, val kind: ErrorKind?, val heard: String, val startMs: Long, val endMs: Long) // kind null = skipped
+    private var holding = false
+    private var holdFrom = -1
+    private var holdGood = 0
+    private var holdFrames = 0
+    private val held = ArrayList<Held>()
+    private val heldOk = HashSet<Int>()   // held words confirmed good afterwards
 
     private val _ui = MutableStateFlow(ui())
     val uiState: StateFlow<SessionUi> = _ui
@@ -111,12 +124,20 @@ class Session(
 
     private fun emit(e: RecitationEvent) = onEvent(e)
 
-    /** One 80 ms log-prob frame. [tMs] = audio time of the frame end, [capturedNs] = its capture time. */
-    fun onFrame(lp: FloatArray, off: Int, tMs: Long, capturedNs: Long) {
+    /**
+     * One 80 ms log-prob frame. [tMs] = audio time of the frame end, [capturedNs] = its capture time, [voiced] = the
+     * mic heard speech around it (the model can emit only blanks for a repeated stretch, so blanks alone are not silence).
+     */
+    fun onFrame(lp: FloatArray, off: Int, tMs: Long, capturedNs: Long, voiced: Boolean = false) {
         if (gatedAt(capturedNs)) { bargeInCheck(lp, off); publish(); return }
         frameMs += tMs
+        if (voiced) lastVoicedMs = tMs
         val snap = aligner.step(lp, off)
         val f = snap.frame
+        if (snap.blankRun >= cfg.pauseFrames && lastWord >= base && !holding) {
+            holding = true; holdFrom = maxReached; holdGood = 0; holdFrames = 0
+        }
+        if (holding && snap.blankRun < cfg.pauseFrames && ++holdFrames > cfg.holdMaxFrames) release(tMs)
 
         // 1. trail: decisions with enough right context
         val fresh = ArrayList<Aligner.Seg>()
@@ -157,7 +178,7 @@ class Session(
         }
 
         // 4. silence: Di akhir ayat corrections, stalls
-        val silentMs = snap.blankRun * 80L
+        val silentMs = if (lastVoicedMs < 0) snap.blankRun * 80L else minOf(snap.blankRun * 80L, tMs - lastVoicedMs)
         if (snap.blankRun == 1) silentSinceMs = tMs
         if (queued.isNotEmpty() && silentMs >= 400 && isAyahEnd(lastWord)) { correct(queued.toList(), queued.first(), tMs); queued.clear() }
         val next = lastWord + 1
@@ -221,6 +242,7 @@ class Session(
             }
             Aligner.Kind.SUBST -> if (!reRead) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs)
             Aligner.Kind.SKIP -> if (!reRead) {
+                if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
                 states[w] = WordState.SKIPPED
                 errors += ErrorRecord(w, "skipped", null, startMs, endMs)
                 emit(RecitationEvent.WordSkipped(id(w), tMs))
@@ -232,6 +254,7 @@ class Session(
 
     private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long) {
         if (states[w] == WordState.ERROR) return
+        if (holding && w > holdFrom) { held += Held(w, kind, heardTxt, startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.ERROR
         heard[w] = heardTxt; errorKind[w] = kind
         errors += ErrorRecord(w, kind.name.lowercase(), heardTxt, startMs, endMs)
@@ -262,6 +285,25 @@ class Session(
         }
         stallLevel = 0
         if (awaitingRepeat in 0 until w) awaitingRepeat = -1 // reading on without repeating: never replay (§5.4)
+        if (holding) heldOk += w
+        if (holding && w > holdFrom && w > (held.maxOfOrNull { it.w } ?: -1) && ++holdGood >= 2) release(tMs)
+    }
+
+    /** End of a hold: marks that the settled path did not overturn are emitted now. */
+    private fun release(tMs: Long) {
+        holding = false
+        val hs = held.toList(); held.clear()
+        val ok = heldOk.toSet(); heldOk.clear()
+        for (h in hs) {
+            if (h.w in ok) continue // read correctly after all (repeat, path revision)
+            if (h.kind != null) wrong(h.w, h.kind, h.heard, h.startMs, h.endMs, tMs)
+            else {
+                states[h.w] = WordState.SKIPPED
+                errors += ErrorRecord(h.w, "skipped", null, h.startMs, h.endMs)
+                emit(RecitationEvent.WordSkipped(id(h.w), tMs))
+                requestCorrection(h.w, tMs)
+            }
+        }
     }
 
     // ---- voice correction (§5.4) ----
@@ -339,7 +381,7 @@ class Session(
         if (!atStart) {
             banner = Banner(expected, to, mut)
             val ws = (expected until minOf(expected + 3, range.last + 1)).filter { words[it].verseKey == words[expected].verseKey }
-            if (cfg.correction == CorrectionMode.LANGSUNG && ws.isNotEmpty()) correct(ws, expected, tMs)
+            if (cfg.correction == CorrectionMode.LANGSUNG && ws.isNotEmpty() && !holding) correct(ws, expected, tMs)
         }
     }
 
