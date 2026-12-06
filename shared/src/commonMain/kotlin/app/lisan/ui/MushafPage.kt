@@ -75,6 +75,7 @@ class PageView(
     val showMarker: Boolean,
     val hideAyahNumbers: Boolean,
     val textScale: Float = 1f,
+    val showAll: Boolean = false, // Mode Baca: words not read yet are visible too
 )
 
 /**
@@ -138,7 +139,7 @@ private fun WordBox(w: Word, idx: Int?, ui: SessionUi?, view: PageView, qcf: Fon
     }
     val state = if (ui == null || idx == null) WordState.REVEALED else ui.states[idx]
     val hint = idx?.let { ui?.hintLevel?.get(it) } ?: 0
-    val glyphVisible = when (state) {
+    val glyphVisible = view.showAll || when (state) {
         WordState.HIDDEN, WordState.SKIPPED -> false
         WordState.HINTED -> hint >= 2
         else -> true
@@ -146,6 +147,7 @@ private fun WordBox(w: Word, idx: Int?, ui: SessionUi?, view: PageView, qcf: Fon
     val color = when (state) {
         WordState.ERROR -> C.danger
         WordState.CORRECTING -> Color.White
+        WordState.HIDDEN -> if (view.showAll) C.text2 else C.text // Mode Baca: not read yet, a step dimmer
         else -> C.text
     }
     val marker = view.showMarker && ui != null && idx == ui.marker
@@ -161,7 +163,7 @@ private fun WordBox(w: Word, idx: Int?, ui: SessionUi?, view: PageView, qcf: Fon
     m = m.drawBehind {
         val r = CornerRadius(6.dp.toPx())
         when (state) {
-            WordState.HIDDEN -> drawRoundRect(C.hiddenBar, Offset(2.dp.toPx(), 8.dp.toPx()), Size(size.width - 4.dp.toPx(), size.height - 16.dp.toPx()), r)
+            WordState.HIDDEN -> if (!view.showAll) drawRoundRect(C.hiddenBar, Offset(2.dp.toPx(), 8.dp.toPx()), Size(size.width - 4.dp.toPx(), size.height - 16.dp.toPx()), r)
             WordState.HINTED -> if (hint < 2) {
                 drawRoundRect(C.hiddenBar, Offset(2.dp.toPx(), 8.dp.toPx()), Size(size.width - 4.dp.toPx(), size.height - 16.dp.toPx()), r)
                 drawRoundRect(C.accent.copy(alpha = 0.5f), Offset(2.dp.toPx(), 8.dp.toPx()), Size(size.width - 4.dp.toPx(), size.height - 16.dp.toPx()), r, style = Stroke(1.dp.toPx()))

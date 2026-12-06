@@ -1,6 +1,7 @@
 package app.lisan.session
 
 import app.lisan.align.AlignConfig
+import app.lisan.align.AyahSpotter
 import app.lisan.align.Aligner
 import app.lisan.align.PositionFinder
 import app.lisan.align.similarAyah
@@ -21,7 +22,10 @@ class SessionConfig(
     val errorScore: Float = -6f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
-    val stallMs: Int = 3000,
+    val stallMs: Int = 3000,       // silence mid-ayah before hint 1 (then 2x, 3x)
+    val ayahStallMs: Int = 4000,   // silence at an ayah end before hint 1, then +2 s hint 2, +3 s hint 3
+    val finishMs: Int = 1500,      // silence after the last word of the range before the session ends
+    val hints: Boolean = true,     // false in Mode Baca: the text is on screen
     val lostFrames: Int = 15,
     val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
     val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
@@ -46,6 +50,7 @@ data class SessionUi(
     val banner: Banner?,
     val toast: String?,
     val repeating: Boolean,
+    val finished: Boolean = false, // last word of the range read, then silence: show the summary
 )
 
 /**
@@ -72,6 +77,8 @@ class Session(
         blank = blank, vocab = vocab, cfg = cfg.align,
     )
     private val finder = PositionFinder(range.map { words[it].tokens })
+    private val spotter = AyahSpotter(range.map { words[it].tokens }, range.filter { ayahStartAbs[it] == it }.map { it - base }, blank)
+    private var spotting = true // the spotter runs from the last confirmed word (and from the session start)
 
     val states = Array(words.size) { WordState.HIDDEN }
     private val hintLevel = HashMap<Int, Int>()
@@ -82,6 +89,9 @@ class Session(
     val selfCorrected = HashSet<Int>()
     private val confirmed = HashSet<Int>()
     private var lastConfirmFrame = 0
+    private var lastConfirmedWord = -1 // newest confirmed word: at an ayah end the path idles in its last word, so
+                                       // lastWord (decided when the next word starts) is one behind
+    private var finished = false
     private val processed = HashSet<Aligner.Seg>()
     private val frameMs = ArrayList<Long>()
 
@@ -168,25 +178,46 @@ class Session(
                 emit(RecitationEvent.WordSuspect(id(w), -99f, tMs))
             }
         }
-        earlySalah(f, tMs)
 
-        // 3. lost: far jump or start elsewhere
-        if (snap.inFiller && snap.fillerFrames >= cfg.lostFrames || snap.word < 0 && f >= cfg.lostFrames && snap.blankRun < 3) {
-            val hit = finder.find(aligner.heard(f - 30, f))
+        // 3. off track: a far jump is found by the finder (§5.3) as soon as foreign letters are heard; otherwise the
+        // next word is being said wrong (early Salah, §5.4)
+        // after a jump nothing may be confirmed yet: the finder measures against the last known position too
+        val lostAt = if (lastWord < base && confirmed.isEmpty()) -1 else maxOf(confirmed.maxOrNull() ?: -1, lastWord) + 1
+        val foreign = if (lostAt < 0) null else foreignSinceConfirm(f, lostAt)
+        var jumped = false
+        if (spotting) {
+            spotter.step(lp, off)
+            val hit = spotter.best()
+            val expected = lastWord + 1
+            when {
+                hit != null && !spotter.isExpected(hit) && base + hit.first !in expected - 8..expected + 3 -> {
+                    jump(expected, base + hit.first + maxOf(hit.second, 1) - 1, tMs); jumped = true
+                }
+                hit != null || spotter.frames >= SPOT_FRAMES -> spotting = false // on track, or nothing clear
+            }
+        }
+        if (!jumped && (foreign != null || snap.inFiller && snap.fillerFrames >= cfg.lostFrames || snap.word < 0 && f >= cfg.lostFrames && snap.blankRun < 3)) {
+            val hit = finder.find(aligner.heard(if (foreign != null) maxOf(lastConfirmFrame + 1, f - 30) else f - 30, f))
             if (hit != null) {
                 val to = base + hit.word
                 val expected = lastWord + 1
-                if (to !in expected - 8..expected + 3) jump(expected, to, tMs)
+                if (to !in expected - 8..expected + 3) { jump(expected, to, tMs); jumped = true }
             }
         }
+        if (!jumped) confirmed.maxOrNull()?.let { c -> foreignSinceConfirm(f, c + 1)?.let { earlySalah(it, c + 1, tMs) } }
 
-        // 4. silence: Di akhir ayat corrections, stalls
+        // 4. silence: Di akhir ayat corrections, hints like a teacher, end of the range
         val silentMs = if (lastVoicedMs < 0) snap.blankRun * 80L else minOf(snap.blankRun * 80L, tMs - lastVoicedMs)
         if (snap.blankRun == 1) silentSinceMs = tMs
-        if (queued.isNotEmpty() && silentMs >= 400 && isAyahEnd(lastWord)) { correct(queued.toList(), queued.first(), tMs); queued.clear() }
-        val next = lastWord + 1
-        if (next in range && !repeating && ayahStartAbs[next] != next && lastWord >= base && silentMs >= cfg.stallMs * (stallLevel + 1) && stallLevel < 3) {
-            hint(tMs)
+        val at = readTo()
+        if (queued.isNotEmpty() && silentMs >= 400 && isAyahEnd(at)) { correct(queued.toList(), queued.first(), tMs); queued.clear() }
+        val next = at + 1
+        if (at >= base && !repeating) when {
+            next > range.last -> if (!finished && silentMs >= cfg.finishMs) finished = true
+            !cfg.hints || stallLevel >= 3 -> {}
+            // waqf at an ayah end is normal: wait longer, then the first letter, the reciter's opening words, the ayah
+            ayahStartAbs[next] == next -> if (silentMs >= cfg.ayahStallMs + AYAH_HINT_STEPS[stallLevel]) hint(tMs)
+            silentMs >= cfg.stallMs * (stallLevel + 1) -> hint(tMs)
         }
         if (toast != null && nowNs() > toastUntil) toast = null
         publish()
@@ -196,17 +227,24 @@ class Session(
      * Mid-word Salah (§5.4): the reciter is clearly saying something else in place of the next word, so do not wait
      * for the word after it. Path-independent: with peaky CTC the best path idles in the previous word's blank.
      */
-    private fun earlySalah(f: Int, tMs: Long) {
-        val w = (confirmed.maxOrNull() ?: return) + 1
+    private fun earlySalah(heardIds: IntArray, w: Int, tMs: Long) {
         if (w > range.last || w <= maxReached || states[w] !in setOf(WordState.HIDDEN, WordState.HINTED, WordState.SUSPECT) || holding) return
+        wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs)
+    }
+
+    /** Letters heard since the last confirmed word, if at least [SessionConfig.earlyTokens] of them fit no word near [w]. */
+    private fun foreignSinceConfirm(f: Int, w: Int): IntArray? {
+        if (w > range.last) return null
         val heardIds = aligner.heard(lastConfirmFrame + 1, f)
-        if (heardIds.size < cfg.earlyTokens) return
+        if (heardIds.size < cfg.earlyTokens) return null
         // letters of the next 3 words and of the repeat targets behind (a repeat is not a substitution, §5.5)
         val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).flatMap { words[it].tokens.toList() }
             .joinToString("") { skeleton(vocab[it]) }
-        if (heardIds.count { skeleton(vocab[it]).let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens)
-            wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs)
+        return heardIds.takeIf { ids -> ids.count { skeleton(vocab[it]).let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens }
     }
+
+    /** Last word read: the path's decided word, or the newly confirmed one just ahead of it. */
+    private fun readTo() = if (lastConfirmedWord in lastWord + 1..lastWord + 3) lastConfirmedWord else lastWord
 
     private fun isAyahEnd(w: Int) = w >= 0 && (w + 1 >= words.size || words[w + 1].verseKey != words[w].verseKey)
 
@@ -286,6 +324,7 @@ class Session(
         if (w in confirmed && st !in setOf(WordState.ERROR, WordState.SKIPPED, WordState.SUSPECT)) return
         confirmed += w
         lastConfirmFrame = frameMs.size - 1
+        lastConfirmedWord = w
         when {
             w == awaitingRepeat -> {
                 states[w] = WordState.CORRECTED_AFTER_LISTEN; awaitingRepeat = -1
@@ -306,6 +345,7 @@ class Session(
         stallLevel = 0
         if (awaitingRepeat in 0 until w) awaitingRepeat = -1 // reading on without repeating: never replay (§5.4)
         if (holding) heldOk += w
+        spotter.reset(w + 1 - base); spotting = true
         if (holding && w > holdFrom && w > (held.maxOfOrNull { it.w } ?: -1) && ++holdGood >= 2) release(tMs)
     }
 
@@ -370,24 +410,27 @@ class Session(
 
     /** Silence > 3 s mid-ayah, or the Petunjuk button. */
     fun hint(tMs: Long) {
-        val next = lastWord + 1
+        val next = readTo() + 1
         if (next !in range || stallLevel >= 3) return
         stallLevel++
         hintsUsed += next
         when (stallLevel) {
             1 -> { states[next] = WordState.HINTED; hintLevel[next] = 1 }
-            2 -> { states[next] = WordState.HINTED; hintLevel[next] = 2; correctSilently(next) }
+            2 -> { // the word, or at an ayah start the reciter's first 2-3 words, like a teacher prompting
+                states[next] = WordState.HINTED; hintLevel[next] = 2
+                correctSilently(if (ayahStartAbs[next] == next) (next until minOf(next + 3, range.last + 1)).filter { ayahStartAbs[it] == next } else listOf(next))
+            }
             3 -> { var w = next; while (w in range && words[w].verseKey == words[next].verseKey) { states[w] = WordState.HINTED; hintLevel[w] = 3; w++ } }
         }
         emit(RecitationEvent.Stall(id(next), stallLevel, tMs))
         publish()
     }
 
-    private fun correctSilently(w: Int) {
+    private fun correctSilently(ws: List<Int>) {
         val p = player ?: return
         playStartNs = nowNs(); gateEndNs = Long.MAX_VALUE
-        playedTokens = words[w].tokens.toSet()
-        if (!p.play(listOf(words[w].audioKey), cfg.volume) { gateEndNs = it + cfg.gateTailMs * 1_000_000L }) gateEndNs = Long.MIN_VALUE
+        playedTokens = ws.flatMap { words[it].tokens.toList() }.toSet()
+        if (!p.play(ws.map { words[it].audioKey }, cfg.volume) { gateEndNs = it + cfg.gateTailMs * 1_000_000L }) gateEndNs = Long.MIN_VALUE
     }
 
     // ---- position (§5.3) ----
@@ -396,6 +439,8 @@ class Session(
         val atStart = lastWord < base
         aligner.reset(to + 1 - base, keepFurthest = true)
         lastWord = to; maxReached = maxOf(maxReached, to)
+        lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1
+        spotter.reset(to + 1 - base); spotting = true
         val mut = !atStart && expected in range && similarAyah(ayahText(expected), ayahText(to))
         emit(RecitationEvent.PositionJump(id(expected.coerceIn(range)), id(to), mut, tMs))
         if (!atStart) {
@@ -409,7 +454,7 @@ class Session(
     fun backToExpected() {
         val b = banner ?: return
         aligner.reset(b.fromWord - base, keepFurthest = true)
-        lastWord = b.fromWord - 1
+        lastWord = b.fromWord - 1; lastConfirmedWord = -1
         banner = null
         publish()
     }
@@ -422,12 +467,17 @@ class Session(
 
     private fun skeleton(s: String) = s.filter { it !in Aligner.HARAKAT && it != ' ' }
 
+    private companion object {
+        const val SPOT_FRAMES = 40
+        val AYAH_HINT_STEPS = intArrayOf(0, 2000, 5000) // after cfg.ayahStallMs: hint 1, +2 s hint 2, +3 s hint 3
+    }
+
     private fun showToast(t: String) { toast = t; toastUntil = nowNs() + 2_500_000_000L }
 
     private fun ui() = SessionUi(
         states.toList(), HashMap(hintLevel), HashMap(heard), HashMap(errorKind), marker,
         gated = correctingWord >= 0 || nowNs() < gateEndNs, correctingWord = correctingWord, banner = banner,
-        toast = toast, repeating = repeating,
+        toast = toast, repeating = repeating, finished = finished,
     )
 
     private fun publish() { _ui.value = ui() }

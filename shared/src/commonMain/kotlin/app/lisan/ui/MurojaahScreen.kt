@@ -90,20 +90,27 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
         }
     }
 
+    LaunchedEffect(ui.finished) { if (ui.finished && m.mic.value != MicState.IDLE) finish() } // last ayah read: summary
+
     LaunchedEffect(ui.states.count { it == WordState.ERROR || it == WordState.SKIPPED }) {
         if (app.settings.vibrate && started && ui.states.any { it == WordState.ERROR }) app.deps.vibrate()
     }
 
     Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding()) {
-        if (chrome) Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+        if (chrome) Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText("Juz 30 · Hizb ${word.hizb}", style = ui(13.sp, 500, C.muted))
-            BasicText(mushaf.surah(word.surah).name, style = ui(13.sp, 500, C.muted))
+            BasicText("Juz 30 · Hizb ${word.hizb}", Modifier.weight(1f), style = ui(13.sp, 500, C.muted))
+            Segmented(listOf("Hafalan", "Baca"), if (app.settings.readMode) 1 else 0, Modifier.width(148.dp), height = 32.dp) {
+                val s = app.settings.copy(readMode = it == 1)
+                app.update(s); m.session.cfg = s.session()
+            }
+            BasicText(mushaf.surah(word.surah).name, Modifier.weight(1f), style = ui(13.sp, 500, C.muted).copy(textAlign = TextAlign.End))
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
             .clickable(remember { MutableInteractionSource() }, null) { chrome = !chrome }) {
             MushafPage(mushaf, page, PageView(ui, showMarker = mic == MicState.ACTIVE || mic == MicState.PAUSED,
-                hideAyahNumbers = app.settings.strict && app.settings.hideAyahNumbers, textScale = app.settings.textScale),
+                hideAyahNumbers = app.settings.strict && app.settings.hideAyahNumbers && !app.settings.readMode, textScale = app.settings.textScale,
+                showAll = app.settings.readMode),
                 Modifier.padding(top = 8.dp))
             ui.banner?.let { b ->
                 Banner(if (b.mutasyabihat) "Ayat ini mirip ${mushaf.surah(mushaf.words[b.toWord].surah).name} ${mushaf.words[b.toWord].ayah}. Seharusnya ${mushaf.surah(mushaf.words[b.fromWord].surah).name} ${mushaf.words[b.fromWord].ayah}."
@@ -119,7 +126,8 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
         if (chrome) Row(Modifier.fillMaxWidth().height(124.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             val hint = ui.hintLevel.values.maxOrNull() ?: 0
-            ControlButton(Res.drawable.ikon_petunjuk, if (hint > 0) "Petunjuk $hint/3" else "Petunjuk", active = hint > 0) { if (started) m.hint() }
+            if (app.settings.readMode) Spacer(Modifier.width(84.dp)) // Mode Baca: the text is on screen, no hints
+            else ControlButton(Res.drawable.ikon_petunjuk, if (hint > 0) "Petunjuk $hint/3" else "Petunjuk", active = hint > 0) { if (started) m.hint() }
             MicButton(mic, level, app.deps.reducedMotion()) { toggleMic() }
             ControlButton(Res.drawable.ikon_mode, if (app.settings.strict) "Mode Ketat" else "Mode Lancar") {
                 val s = app.settings.copy(strict = !app.settings.strict)
@@ -222,8 +230,8 @@ private fun DebugOverlay(m: Murojaah, app: AppState) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
     val lines = buildList {
-        add("chunk ${app.recognizer?.tickMs} ms · route ${if (app.deps.player.isHighLatencyRoute()) "Bluetooth" else "lokal"} · t$tick")
-        add("mic ${(20 * kotlin.math.log10(m.level.value + 1e-9f)).toInt()} dBFS · kata ${m.session.wordsRead}")
+        add("langkah ${m.pacer.stepMs} ms · lambat ×${(m.pacer.slow * 100).toInt() / 100.0} · route ${if (app.deps.player.isHighLatencyRoute()) "Bluetooth" else "lokal"} · t$tick")
+        add("mic ${(20 * kotlin.math.log10(m.level.value + 1e-9f)).toInt()} dBFS · derau ${m.noiseDb.value.toInt()} dBFS · kata ${m.session.wordsRead}")
         for ((k, v) in m.metrics.snapshot()) add("$k p50 ${v.first.fmt()} / p95 ${v.second.fmt()} ms")
         add("event: ${m.metrics.lastEvent}")
     }

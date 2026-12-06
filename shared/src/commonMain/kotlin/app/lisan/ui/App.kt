@@ -18,6 +18,7 @@ import app.lisan.platform.CorrectionPlayer
 import app.lisan.session.CorrectionMode
 import app.lisan.session.Murojaah
 import app.lisan.session.SessionConfig
+import app.lisan.session.SessionLog
 import app.lisan.session.Summary
 
 /** Platform pieces the shared app needs (androidApp builds this). */
@@ -36,6 +37,8 @@ class AppDeps(
     /** Local calendar day (days since 1970-01-01) of a wall-clock time. */
     val localEpochDay: (wallMs: Long) -> Long,
     val reducedMotion: () -> Boolean,
+    /** Local session log for diagnosis (debug builds), or null. */
+    val openLog: (label: String) -> SessionLog? = { null },
 )
 
 data class Settings(
@@ -46,9 +49,13 @@ data class Settings(
     val vibrate: Boolean = true,
     val textScale: Float = 1f,
     val fixedSky: Int = -1,     // -1 follows the prayer time, otherwise index into Sky.entries
+    val readMode: Boolean = false, // Mode Baca (text visible) instead of Hafalan; last choice is kept
+    val stallMidMs: Int = 3000,    // silence before a hint, mid-ayah
+    val stallAyahMs: Int = 4000,   // silence before a hint, at an ayah end (waqf)
     val onboarded: Boolean = false,
 ) {
-    fun session() = SessionConfig(strict = strict, correction = correction, volume = volume)
+    fun session() = SessionConfig(strict = strict, correction = correction, volume = volume,
+        stallMs = stallMidMs, ayahStallMs = stallAyahMs, hints = !readMode)
 
     companion object {
         fun load(db: LisanDb): Settings {
@@ -63,6 +70,9 @@ data class Settings(
                 vibrate = g("vibrate")?.toBoolean() ?: d.vibrate,
                 textScale = g("textScale")?.toFloat() ?: d.textScale,
                 fixedSky = g("fixedSky")?.toInt() ?: d.fixedSky,
+                readMode = g("readMode")?.toBoolean() ?: d.readMode,
+                stallMidMs = g("stallMidMs")?.toInt() ?: d.stallMidMs,
+                stallAyahMs = g("stallAyahMs")?.toInt() ?: d.stallAyahMs,
                 onboarded = g("onboarded")?.toBoolean() ?: d.onboarded,
             )
         }
@@ -74,7 +84,8 @@ data class Settings(
             q.putSetting("correction", correction.name); q.putSetting("volume", volume.toString())
             q.putSetting("strict", strict.toString()); q.putSetting("hideAyahNumbers", hideAyahNumbers.toString())
             q.putSetting("vibrate", vibrate.toString()); q.putSetting("textScale", textScale.toString())
-            q.putSetting("fixedSky", fixedSky.toString())
+            q.putSetting("fixedSky", fixedSky.toString()); q.putSetting("readMode", readMode.toString())
+            q.putSetting("stallMidMs", stallMidMs.toString()); q.putSetting("stallAyahMs", stallAyahMs.toString())
             q.putSetting("onboarded", onboarded.toString())
         }
     }
@@ -131,8 +142,7 @@ fun LisanApp(deps: AppDeps) {
 /** Starts a run over [range] (word indices) once the recognizer is ready. */
 fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
     val rec = recognizer ?: return
-    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(),
-        chunkSamples = rec.tickMs * 16, scope = scope)
+    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(), scope, deps.openLog(label))
     screen = Screen.Reading(m)
     rangeSheet = false
 }

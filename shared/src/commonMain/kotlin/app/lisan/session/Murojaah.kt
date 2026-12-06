@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 enum class MicState { IDLE, ACTIVE, PAUSED, DENIED }
@@ -42,9 +43,15 @@ class Summary(
     val recording: ShortArray,     // 16 kHz session audio, memory only, for "Bacaanmu"
 )
 
+/** Local session log for diagnosis (no audio): one JSON line per inference step and per event, pulled over adb. */
+interface SessionLog {
+    fun line(json: String)
+    fun close()
+}
+
 /**
- * One murojaah run: mic -> recognizer (inference thread) -> session. The model keeps running while the
- * correction plays; only the session ignores those frames (§5.4).
+ * One murojaah run: mic (80 ms pieces) -> recognizer (inference thread, step size from [Pacer]) -> session.
+ * The model keeps running while the correction plays; only the session ignores those frames (§5.4).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Murojaah(
@@ -55,57 +62,85 @@ class Murojaah(
     val range: IntRange,
     val label: String,
     cfg: SessionConfig,
-    private val chunkSamples: Int,
     private val scope: CoroutineScope,
+    private val log: SessionLog? = null,
     val metrics: Metrics = Metrics(),
 ) {
     val session = Session(mushaf, range, recognizer.spec.vocab, recognizer.spec.blank, player, cfg) { e ->
         metrics.lastEvent = e.toString().take(80)
         if (eventLog.size < 5000) eventLog += e
+        log?.line("""{"t":${wallMs()},"ev":"${e.toString().replace("\\", "\\\\").replace("\"", "'")}"}""")
     }
     val ui: StateFlow<SessionUi> = session.uiState
     val mic = MutableStateFlow(MicState.IDLE)
     val level = MutableStateFlow(0f)
+    val noiseDb = MutableStateFlow(Float.NaN)
     val eventLog = ArrayList<RecitationEvent>()
+    val pacer = Pacer(recognizer.stepCostMs)
 
-    private val chunks = Channel<Pair<FloatArray, Long>>(Channel.UNLIMITED)
+    private class Piece(val pcm: FloatArray, val capNs: Long, val voiced: Boolean, val db: Float)
+    private val pieces = Channel<Piece>(Channel.UNLIMITED)
+    private val noise = NoiseFloor()
     private var job: Job? = null
     private var samples = 0L
     private val recording = ArrayList<ShortArray>()
     private var startedNs = 0L
 
+    private fun wallMs() = (nowNs() - startedNs) / 1_000_000
+
     fun start(): Boolean {
         recognizer.reset()
         player.preload(range.map { mushaf.words[it].audioKey }.take(400))
         samples = 0; startedNs = nowNs()
-        val ok = input.start(chunkSamples) { pcm, cap -> chunks.trySend(pcm to cap) }
+        log?.line("""{"t":0,"start":"$label","range":[${range.first},${range.last}],"cost":{${recognizer.stepCostMs.entries.joinToString(",") { (k, v) -> "\"$k\":${v.toInt()}" }}},"step":${pacer.stepMs}}""")
+        val ok = input.start(PIECE_MS * 16) { pcm, cap ->
+            var e = 0f; for (x in pcm) e += x * x
+            val rms = sqrt(e / pcm.size)
+            level.value = rms
+            val db = 20f * log10(rms + 1e-9f)
+            val voiced = noise.update(db)
+            noiseDb.value = noise.floorDb
+            pieces.trySend(Piece(pcm, cap, voiced, db))
+        }
         if (!ok) { mic.value = MicState.DENIED; return false }
         mic.value = MicState.ACTIVE
         job = scope.launch(Dispatchers.Default.limitedParallelism(1)) {
             val v = recognizer.spec.vocabSize
-            for ((pcm, cap) in chunks) {
-                recording += ShortArray(pcm.size) { (pcm[it].coerceIn(-1f, 1f) * 32767).toInt().toShort() }
-                var e = 0f; for (x in pcm) e += x * x
-                level.value = sqrt(e / pcm.size)
-                // shortcut: fixed −45 dBFS speech gate (Note 9 room noise ≈ −70); make it adaptive if real rooms disagree
-                val voiced = level.value > 0.0056f
-                // graph modes are 160 or 560 ms; a 320 ms tick runs two 160 ms steps
-                val step = if (pcm.size == 8960) 8960 else 2560
-                for (o in 0 until pcm.size step step) {
-                    val t0 = nowNs()
-                    val lp = recognizer.push(pcm.copyOfRange(o, o + step))
-                    val t1 = nowNs()
-                    metrics.add("infer", (t1 - t0) / 1e6)
-                    val frames = lp.size / v
-                    samples += step
-                    val endMs = samples * 1000 / Recognizer.SAMPLE_RATE
-                    for (f in 0 until frames) {
-                        session.onFrame(lp, f * v, endMs - (frames - 1 - f) * Recognizer.FRAME_MS, cap, voiced)
-                    }
-                    metrics.add("align", (nowNs() - t1) / 1e6)
+            val queue = ArrayDeque<Piece>()
+            while (true) {
+                while (true) queue += pieces.tryReceive().getOrNull() ?: break
+                val step = pacer.next(queue.size * PIECE_MS)
+                if (step == 0) { queue += pieces.receiveCatching().getOrNull() ?: break; continue }
+                val take = List(step / PIECE_MS) { queue.removeFirst() }
+                val pcm = FloatArray(take.sumOf { it.pcm.size })
+                var o = 0
+                for (p in take) {
+                    p.pcm.copyInto(pcm, o); o += p.pcm.size
+                    recording += ShortArray(p.pcm.size) { (p.pcm[it].coerceIn(-1f, 1f) * 32767).toInt().toShort() }
                 }
-                metrics.add("capture→decision", (nowNs() - cap) / 1e6)
+                val t0 = nowNs()
+                val lp = recognizer.push(pcm)
+                val t1 = nowNs()
+                val cost = (t1 - t0) / 1e6
+                metrics.add("infer", cost)
+                val frames = lp.size / v
+                samples += pcm.size
+                val endMs = samples * 1000 / Recognizer.SAMPLE_RATE
+                for (f in 0 until frames) { // one 80 ms frame per piece
+                    val p = take[minOf(f, take.lastIndex)]
+                    session.onFrame(lp, f * v, endMs - (frames - 1 - f) * Recognizer.FRAME_MS, p.capNs, p.voiced)
+                }
+                val now = nowNs()
+                metrics.add("align", (now - t1) / 1e6)
+                val lag = (now - take.last().capNs) / 1e6
+                metrics.add("capture→decision", lag)
+                while (true) queue += pieces.tryReceive().getOrNull() ?: break
+                pacer.done(step, cost, queue.size * PIECE_MS)
+                metrics.add("antrean", queue.size * PIECE_MS.toDouble())
                 mic.value = if (session.uiState.value.gated) MicState.PAUSED else MicState.ACTIVE
+                log?.line("""{"t":${wallMs()},"a":$endMs,"step":$step,"cost":${cost.toInt()},"lag":${lag.toInt()},"q":${queue.size * PIECE_MS},""" +
+                    """"next":${pacer.stepMs},"slow":${(pacer.slow * 100).toInt() / 100.0},"db":${take.maxOf { it.db }.toInt()},""" +
+                    """"floor":${noise.floorDb.toInt()},"voiced":${take.count { it.voiced }},"mark":${session.uiState.value.marker - range.first},"read":${session.wordsRead}}""")
             }
         }
         return true
@@ -116,8 +151,10 @@ class Murojaah(
     fun stop(): Summary {
         input.stop()
         player.stop(30)
-        chunks.close()
+        pieces.close()
         job?.cancel()
+        log?.line("""{"t":${wallMs()},"end":true,"read":${session.wordsRead},"errors":${session.errors.size}}""")
+        log?.close()
         mic.value = MicState.IDLE
         val read = maxOf(session.wordsRead, 1)
         val wrong = session.errors.count { it.corrected == null }
@@ -129,3 +166,5 @@ class Murojaah(
             score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec)
     }
 }
+
+private const val PIECE_MS = 80 // mic read size = one model frame; inference steps are whole pieces (160, 560, 1120 ms)

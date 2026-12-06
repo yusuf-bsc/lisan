@@ -138,4 +138,47 @@ class SessionTest {
         feed(say(w(2)) + List(6) { frame(blank) }) { nowNs() + 1_000_000_000L } // the user repeats it after the gate
         assertTrue(s.states[2] != during, s.states.toList().toString())
     }
+
+    private class Recorder : CorrectionPlayer {
+        val played = ArrayList<List<String>>()
+        override fun preload(keys: Collection<String>) {}
+        override fun play(keys: List<String>, volume: Float, onEnd: (Long) -> Unit): Boolean { played += keys; onEnd(0); return true }
+        override fun playRecording(pcm16k: ShortArray, from: Int, to: Int) {}
+        override fun stop(fadeMs: Int) {}
+        override val playing = false
+        override fun isHighLatencyRoute() = false
+    }
+
+    private fun live(frames: List<FloatArray>, cfg: SessionConfig, player: CorrectionPlayer? = null): Run {
+        val ev = ArrayList<RecitationEvent>()
+        val s = Session(mushaf(), 0..10, vocab, blank, player, cfg) { ev += it }
+        frames.forEachIndexed { i, f -> s.onFrame(f, 0, (i + 1) * 80L, 0L) }
+        return Run(s, ev)
+    }
+
+    // forgot the next ayah: waqf is left alone, then first letter, the reciter's first words, the whole ayah
+    @Test fun ayahEndWaitsThenHintsLikeATeacher() {
+        val spoken = say(w(0), w(1), w(2))
+        val p = Recorder()
+        val r = live(spoken + List(120) { frame(blank) }, SessionConfig(correction = CorrectionMode.MATI), p)
+        val stalls = r.events.filterIsInstance<RecitationEvent.Stall>()
+        assertEquals(listOf(1, 2, 3), stalls.map { it.level })
+        val end = (spoken.size - 3) * 80L // silence counts from the last token; say() ends with 3 blank frames
+        assertTrue(stalls[0].t - end in 4000L..4400L, "hint 1 at ${stalls[0].t - end} ms")
+        assertTrue(stalls[1].t - stalls[0].t in 1900L..2200L && stalls[2].t - stalls[1].t in 2900L..3200L)
+        assertTrue(stalls.all { it.wordId == "103" }, "hints are for the next ayah's first word")
+        assertEquals(listOf(3), p.played.map { it.size }, "hint 2 plays the first 3 words of the ayah")
+        assertTrue((3..6).all { r.session.states[it] == WordState.HINTED }, "hint 3 shows the ayah")
+    }
+
+    @Test fun lastAyahReadEndsTheSessionWithoutHints() {
+        val r = live(say(*Array(11) { w(it) }) + List(30) { frame(blank) }, SessionConfig(correction = CorrectionMode.MATI))
+        assertTrue(r.session.uiState.value.finished)
+        assertTrue(r.events.none { it is RecitationEvent.Stall })
+    }
+
+    @Test fun readModeGivesNoHints() {
+        val r = live(say(w(0), w(1)) + List(120) { frame(blank) }, SessionConfig(correction = CorrectionMode.MATI, hints = false))
+        assertTrue(r.events.none { it is RecitationEvent.Stall })
+    }
 }

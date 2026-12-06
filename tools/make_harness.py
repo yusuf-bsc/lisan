@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stream_ref as R
 
 ROOT = R.ROOT
-# LISAN_CHUNK_MS=320 builds the set for 320 ms ticks (run as 2 x 160 ms graph steps, like the app) in .cache/harness-320
+# LISAN_CHUNK_MS=160 builds the set for 160 ms graph steps (the app's step on a cool phone) in .cache/harness-160
 TICK_MS = int(os.environ.get('LISAN_CHUNK_MS', '560'))
 OUT = os.path.join(ROOT, '.cache', 'harness' if TICK_MS == 560 else f'harness-{TICK_MS}')
 WBW = os.path.join(ROOT, 'androidApp', 'src', 'main', 'assets', 'quran', 'wbw')

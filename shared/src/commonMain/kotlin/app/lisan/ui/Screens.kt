@@ -42,8 +42,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import app.lisan.res.Res
 import app.lisan.res.ikon_centang
 import app.lisan.res.ikon_kembali
@@ -141,6 +143,8 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
                 }
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                Segmented(listOf("Hafalan", "Baca"), if (app.settings.readMode) 1 else 0) { app.update(app.settings.copy(readMode = it == 1)) }
+                Spacer(Modifier.height(12.dp))
                 val c = chosen
                 PrimaryButton(if (c != null) "Mulai murojaah · ${c.first}" else "Pilih dulu", enabled = c != null && app.recognizer != null) {
                     if (c != null) app.startReading(c.second, c.first, scope)
@@ -264,6 +268,12 @@ fun SettingsScreen(app: AppState) {
                 Toggle("Sembunyikan nomor ayat saat murojaah", s.hideAyahNumbers) { app.update(s.copy(hideAyahNumbers = it)) }
                 Toggle("Getar saat salah", s.vibrate) { app.update(s.copy(vibrate = it)) }
             }
+            Group("Petunjuk saat diam (mode Hafalan)") {
+                Label("Di tengah ayat: setelah ${s.stallMidMs / 1000} detik")
+                Slider(s.stallMidMs / 1000f, { app.update(s.copy(stallMidMs = it.roundToInt() * 1000)) }, valueRange = 2f..8f, steps = 5, colors = sliderColors())
+                Label("Di akhir ayat: setelah ${s.stallAyahMs / 1000} detik, lalu +2 dan +3 detik")
+                Slider(s.stallAyahMs / 1000f, { app.update(s.copy(stallAyahMs = it.roundToInt() * 1000)) }, valueRange = 3f..10f, steps = 6, colors = sliderColors())
+            }
             Group("Tampilan") {
                 Label("Ukuran teks mushaf")
                 Slider(s.textScale, { app.update(s.copy(textScale = it)) }, valueRange = 0.85f..1.15f, colors = sliderColors())
@@ -271,7 +281,7 @@ fun SettingsScreen(app: AppState) {
             }
             Group("Penyimak") {
                 Label("Model suara offline · terpasang di HP · 166 MB")
-                Label("Langkah penyimak: ${app.recognizer?.tickMs ?: "–"} ms")
+                Label("Langkah penyimak: otomatis, 160–1120 ms")
             }
             Group("Lainnya") {
                 Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { app.screen = Screen.About }, contentAlignment = Alignment.CenterStart) {
@@ -307,11 +317,14 @@ private fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(44.dp).background(C.surface2, RoundedCornerShape(10.dp)).padding(3.dp)) {
+internal fun Segmented(labels: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth(), height: Dp = 44.dp,
+                       onSelect: (Int) -> Unit) {
+    Row(modifier.height(height).background(C.surface2, RoundedCornerShape(10.dp)).padding(3.dp)) {
         labels.forEachIndexed { i, l ->
-            Box(Modifier.weight(1f).height(38.dp).background(if (i == selected) C.surface3 else Color.Transparent, RoundedCornerShape(8.dp))
-                .clickable(role = Role.RadioButton) { onSelect(i) }, contentAlignment = Alignment.Center) { BasicText(l, style = ui(14.sp, 600, C.text)) }
+            Box(Modifier.weight(1f).height(height - 6.dp).background(if (i == selected) C.surface3 else Color.Transparent, RoundedCornerShape(8.dp))
+                .clickable(role = Role.RadioButton) { onSelect(i) }, contentAlignment = Alignment.Center) {
+                BasicText(l, style = ui(if (height < 40.dp) 12.sp else 14.sp, 600, C.text))
+            }
         }
     }
 }

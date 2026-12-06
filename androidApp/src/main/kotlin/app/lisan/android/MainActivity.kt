@@ -2,6 +2,7 @@ package app.lisan.android
 
 import android.util.Log
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -16,13 +17,19 @@ import app.lisan.asr.Recognizer
 import app.lisan.data.loadJuz30
 import app.lisan.db.LisanDb
 import app.lisan.platform.AndroidAudioInput
+import app.lisan.platform.AudioInput
 import app.lisan.platform.AndroidCorrectionPlayer
 import app.lisan.platform.ModelFiles
 import app.lisan.platform.OrtAcousticModel
+import app.lisan.session.SessionLog
 import app.lisan.ui.AppDeps
 import app.lisan.ui.LisanApp
 import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 
 class MainActivity : ComponentActivity() {
@@ -35,9 +42,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             val mushaf = loadJuz30()
+            val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+            // debug builds: `am start ... --es feed <file.f32>` replaces the mic with a recording played in real time
+            val feed = intent.getStringExtra("feed")?.takeIf { debuggable }?.let { File(it) }
             val deps = AppDeps(
                 mushaf = mushaf,
-                input = AndroidAudioInput(),
+                input = if (feed != null) FeedAudioInput(feed) else AndroidAudioInput(),
                 player = AndroidCorrectionPlayer(applicationContext),
                 db = LisanDb(AndroidSqliteDriver(LisanDb.Schema, applicationContext, "lisan.db")),
                 hasMic = { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
@@ -48,6 +58,7 @@ class MainActivity : ComponentActivity() {
                 localHour = { Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) + it.get(Calendar.MINUTE) / 60.0 } },
                 localEpochDay = { ms -> (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L },
                 reducedMotion = { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f },
+                openLog = { if (debuggable) FileSessionLog(File(getExternalFilesDir(null), "sessions")) else null },
             )
             setContent { LisanApp(deps) }
         }
@@ -56,20 +67,56 @@ class MainActivity : ComponentActivity() {
     private fun prepare(progress: (Float) -> Unit): Recognizer {
         val file = ModelFiles.ensure(applicationContext) { progress(it * 0.9f) }
         val rec = Recognizer(ModelFiles.spec(applicationContext), OrtAcousticModel(file.path, THREADS))
-        // warm-up, and calibration: 320 ms ticks only if a 160 ms step leaves 40% headroom right now (a warm or
-        // throttled Note 9 runs ~2x slower, and 320 ms would then fall behind the mic); otherwise 560 ms
-        val ms = List(6) { val t = System.nanoTime(); rec.push(FloatArray(STEP)); (System.nanoTime() - t) / 1e6 }.drop(2).sorted()
-        rec.tickMs = if (ms[ms.size / 2] <= 0.6 * 160) 320 else 560
-        if (rec.tickMs == 560) repeat(3) { rec.push(FloatArray(8960)) }
-        Log.i("Lisan", "warm-up 160 ms step p50 ${ms[ms.size / 2]} ms -> tick ${rec.tickMs} ms")
+        // warm-up and calibration: cost of each graph step size right now; the Pacer starts from these (a warm or
+        // throttled Note 9 runs ~2x slower, so the starting step differs between a cold and a warm phone)
+        fun cost(stepMs: Int, runs: Int) = List(runs) { val t = System.nanoTime(); rec.push(FloatArray(stepMs * 16)); (System.nanoTime() - t) / 1e6 }
+            .drop(1).sorted().let { it[it.size / 2] }
+        rec.stepCostMs = mapOf(160 to cost(160, 6), 560 to cost(560, 4), 1120 to cost(1120, 3))
+        Log.i("Lisan", "warm-up step cost ms ${rec.stepCostMs}")
         rec.reset()
         progress(1f)
         return rec
     }
 
     companion object {
-        /** Note 9 (docs/STATUS.md): 4 threads; a 320 ms tick runs as two 160 ms graph steps. */
+        /** Note 9 benchmark (docs/STATUS.md): 4 threads. */
         const val THREADS = 4
-        const val STEP = 2560
     }
+}
+
+/** Debug: a 16 kHz float32 recording delivered in real time as if from the mic (end-to-end test without acoustics). */
+private class FeedAudioInput(private val file: File) : AudioInput {
+    @Volatile private var running = false
+    private var thread: Thread? = null
+
+    override fun start(chunkSamples: Int, onChunk: (FloatArray, Long) -> Unit): Boolean {
+        val bb = java.nio.ByteBuffer.wrap(file.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        val pcm = FloatArray(bb.remaining()).also { bb.get(it) }
+        running = true
+        thread = Thread({
+            val t0 = System.nanoTime()
+            var i = 0
+            while (running) {
+                val due = t0 + (i + 1L) * chunkSamples * 1_000_000_000L / 16000
+                while (System.nanoTime() < due) Thread.sleep(1)
+                val piece = FloatArray(chunkSamples) { k -> pcm.getOrElse(i * chunkSamples + k) { 0f } } // silence after the end
+                onChunk(piece, due)
+                i++
+            }
+        }, "lisan-feed").apply { start() }
+        return true
+    }
+
+    override fun stop() { running = false; thread?.join(500); thread = null }
+}
+
+/** Session log file (debug builds): files/sessions/<date>.jsonl on external app storage, newest 10 kept. */
+private class FileSessionLog(dir: File) : SessionLog {
+    private val out = dir.apply { mkdirs() }
+        .also { d -> d.listFiles()?.sortedByDescending { it.name }?.drop(9)?.forEach { it.delete() } }
+        .let { File(it, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".jsonl").bufferedWriter() }
+    private var closed = false
+
+    @Synchronized override fun line(json: String) { if (!closed) { out.write(json); out.newLine() } }
+    @Synchronized override fun close() { if (!closed) { closed = true; out.close() } }
 }

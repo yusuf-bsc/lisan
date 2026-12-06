@@ -23,7 +23,7 @@ import kotlin.test.Test
  * §8 harness over .cache/harness (tools/make_harness.py). Prints recall per mistake type, false alarms on words read
  * correctly, corrections triggered by repeats, and detection latency as it would be on the phone
  * (event frame -> its tick is complete -> + inference per tick, Note 9 cold file bench p50). Runs every set that exists:
- * .cache/harness (560 ms ticks) and .cache/harness-320 (320 ms = 2 x 160 ms steps, LISAN_CHUNK_MS=320).
+ * .cache/harness (560 ms steps, the hot-phone mode) and .cache/harness-160 (160 ms steps, LISAN_CHUNK_MS=160).
  */
 class HarnessTest {
     private var dir = File("../.cache/harness")
@@ -51,7 +51,7 @@ class HarnessTest {
         val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
-        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>(); val latErrBy = sortedMapOf<String, ArrayList<Long>>()
+        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>(); val latErrBy = sortedMapOf<String, ArrayList<Long>>(); val latJump = ArrayList<Long>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
         override fun toString() = buildString {
@@ -64,6 +64,7 @@ class HarnessTest {
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
             for ((k, v) in latErrBy) append(" · salah[$k] p50 ${p(v, .5)} p95 ${p(v, .95)}")
+            append(" · lompat→posisi ketemu (audio) p50 ${p(latJump, .5)} p95 ${p(latJump, .95)} ms")
         }
         val score get() = recall.filterKeys { it != "jump" }.values.sumOf { it[0].toDouble() / maxOf(1, it[1]) } - 3.0 * faError / maxOf(1, okWords)
     }
@@ -126,7 +127,11 @@ class HarnessTest {
                 }
                 "jump" -> {
                     val to = labels["jump_to"]!!.jsonPrimitive.int
-                    res.hit("jump", events.any { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 })
+                    val found = events.firstOrNull { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 }
+                    res.hit("jump", found != null)
+                    if (found != null) res.latJump += found.t - ends[1]!!   // from the end of the last word before the jump
+                    if (File(dir, "DEBUG").exists() && res.name == "ketat") debug.appendLine("JUMP case ${c["id"]} end1=${ends[1]} to=${to - r[0]} ends=${ends.take(6)} " +
+                        events.filter { it !is RecitationEvent.WordConfirmed }.take(8).joinToString { e -> "$e".replace(Regex("(wordId|from|to)=([0-9]+)")) { m -> m.groupValues[1] + "=" + (mushaf.indexOf[m.groupValues[2]]!! - r[0]) } })
                 }
                 "repeat", "repeat_nat", "pause_nat" -> {
                     val st = res.repeats.getOrPut(kind) { IntArray(4) }
@@ -160,7 +165,7 @@ class HarnessTest {
     private val debug = StringBuilder()
 
     @Test fun harness() {
-        for ((d, chunk, infer) in listOf(Triple("harness", 560, 129), Triple("harness-320", 320, 158))) {
+        for ((d, chunk, infer) in listOf(Triple("harness", 560, 129), Triple("harness-160", 160, 92))) {
             dir = File("../.cache/$d"); CHUNK_MS = chunk; INFER_MS = infer
             if (File(dir, "cases.json").exists()) harnessSet()
         }

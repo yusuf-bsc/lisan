@@ -40,12 +40,12 @@ class ModelSpec(configJson: String, basisLe: ByteArray, tokensJson: String) {
     fun frontend() = Frontend(basis, priorMean, priorVar, priorCount, melCacheFrames)
 }
 
-/** PCM chunk (16 kHz, 160 or 560 ms) -> log-prob frames (80 ms each). */
+/** PCM chunk (16 kHz, 160, 560 or 1120 ms; the size may change between calls) -> log-prob frames (80 ms each). */
 class Recognizer(val spec: ModelSpec, private val model: AcousticModel) {
     private val frontend = spec.frontend()
 
-    /** Audio per tick: 320 (two 160 ms graph steps) or 560 ms, chosen by the platform from the warm-up speed. */
-    var tickMs = 560
+    /** Cost (ms) of one call per step size (ms of audio), measured by the platform at warm-up; Note 9 cold defaults. */
+    var stepCostMs: Map<Int, Double> = mapOf(160 to 104.0, 560 to 129.0, 1120 to 180.0)
 
     fun reset() { frontend.reset(); model.reset() }
 
