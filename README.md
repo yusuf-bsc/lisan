@@ -8,7 +8,7 @@ Lisan memutar bacaan qari untuk kata yang benar. Semua pengenalan suara berjalan
 Lisan gratis selamanya, tanpa iklan, tanpa langganan, dan tanpa fitur berbayar. Versi ini berisi Juz 30
 (An-Naba' sampai An-Nas, halaman Madinah 582–604).
 
-## Memasang APK (Android 10 ke atas)
+## Memasang APK (Android 10 ke atas, HP 64-bit)
 
 1. Unduh `lisan-release.apk` dari halaman Releases.
 2. Buka file itu di HP. Kalau muncul peringatan, izinkan **Instal aplikasi tidak dikenal** untuk aplikasi yang Anda

@@ -16,13 +16,14 @@ lalu Lisan memutar bacaan qari untuk kata yang benar.
 
 ## Syarat
 
-- Android 10 ke atas, prosesor 64-bit atau 32-bit ARM.
-- Sekitar 450 MB ruang kosong: APK 274 MB, ditambah model yang disalin sekali saat pertama dibuka (166 MB).
+- Android 10 ke atas, HP 64-bit (arm64). HP 32-bit tidak didukung.
+- Sekitar 420 MB ruang kosong: APK 248 MB, ditambah model yang disalin sekali saat pertama dibuka (166 MB).
 
 ## Batasan yang perlu Anda tahu
 
-- Tanda salah muncul sekitar 2 detik setelah kata yang keliru (median di uji offline). Kata yang benar terbuka
-  sekitar 0,3–0,5 detik setelah diucapkan.
+- Tanda salah muncul sekitar 1,7–1,9 detik setelah kata yang keliru dimulai (median di uji offline). Kata yang
+  benar terbuka sekitar 0,25–0,3 detik setelah diucapkan.
+- Di Mode Ketat, harakat yang keliru diberi tanda oranye (Ragu) tanpa suara koreksi.
 - Matikan mode hemat baterai saat murojaah. Di HP kelas menengah lama, mode ini membuat penyimak tidak sanggup
   mengikuti bacaan.
 - Earphone Bluetooth menambah jeda sekitar 0,3 detik pada suara koreksi. Pakai speaker HP atau earphone kabel.
@@ -42,4 +43,4 @@ Quran.com / Quran Foundation, font QCF V2 dan KFGQPC dari King Fahd Glorious Qur
 
 | Berkas | SHA-256 |
 | --- | --- |
-| `lisan-release.apk` | `1085c2f9ce636e8d93689b67a834fcf7a22353862a47643bf98036e7f982eea6` |
+| `lisan-release.apk` | `5ca76e08c25124c04c4666a2dfd2ba7fb66690bde9283ff6a94b38963188d12b` |
