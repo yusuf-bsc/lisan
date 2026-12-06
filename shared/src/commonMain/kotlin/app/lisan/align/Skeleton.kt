@@ -18,6 +18,12 @@ object Skeleton {
         }
     }
 
+    // letters close in makhraj that the model (and a learner) mix up: one class each in Lancar; Ketat keeps them apart
+    private val CLOSE = mapOf('ع' to 'ا', 'ح' to 'ه', 'ص' to 'س', 'ث' to 'س', 'ض' to 'د', 'ظ' to 'ذ', 'ز' to 'ذ', 'ط' to 'ت', 'ق' to 'ك')
+
+    /** Lancar: a skeleton with letters close in makhraj merged (e.g. عَمَّ heard as أَمَّ still matches). */
+    fun lenient(skeleton: String): String = buildString { for (c in skeleton) append(CLOSE[c] ?: c) }
+
     /** Long-vowel letters the model often leaves out in connected recitation (cheaper to pass). */
     fun isWeak(c: Char) = c == 'ا' || c == 'و' || c == 'ي'
 }

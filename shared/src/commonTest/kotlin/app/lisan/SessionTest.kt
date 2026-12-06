@@ -75,7 +75,7 @@ class SessionTest {
 
     @Test fun substitutedWordIsError() {
         val r = run(say(w(0), w(1), w(2), intArrayOf(3, 9, 1), w(4), w(5)))
-        assertEquals(WordState.ERROR, r.session.states[3], r.session.states.toList().toString())
+        assertEquals(WordState.ERROR, r.session.states[3], r.session.states.toList().toString() + r.events.filter { it !is RecitationEvent.WordConfirmed })
         assertEquals(WordState.REVEALED, r.session.states[4])
     }
 

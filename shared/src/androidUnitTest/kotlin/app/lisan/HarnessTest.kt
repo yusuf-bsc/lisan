@@ -147,7 +147,7 @@ class HarnessTest {
                     val found = events.firstOrNull { it is RecitationEvent.PositionJump && mushaf.indexOf[it.to]!! in to - 2..to + 6 }
                     res.hit("jump", found != null)
                     if (found != null) res.latJump += found.t - ends[1]!!   // from the end of the last word before the jump
-                    if (File(dir, "DEBUG").exists() && res.name == "ketat") debug.appendLine("JUMP case ${c["id"]} end1=${ends[1]} to=${to - r[0]} ends=${ends.take(6)} " +
+                    if (File(dir, "DEBUG").exists() && res.name == "lancar") debug.appendLine("JUMP case ${c["id"]} end1=${ends[1]} to=${to - r[0]} ends=${ends.take(6)} " +
                         events.filter { it !is RecitationEvent.WordConfirmed }.take(8).joinToString { e -> "$e".replace(Regex("(wordId|from|to)=([0-9]+)")) { m -> m.groupValues[1] + "=" + (mushaf.indexOf[m.groupValues[2]]!! - r[0]) } })
                 }
                 "repeat", "repeat_nat", "pause_nat" -> {
@@ -201,9 +201,8 @@ class HarnessTest {
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
         val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
             SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar") else buildList {
-            for (err in listOf(-1.5f, -2.5f, -4f)) for (ff in listOf(1.5f, 2.5f, 4f)) for (ls in listOf(2f, 3.5f, 5f)) {
-                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = err / 2, errorScore = err,
-                    align = AlignConfig(fillerFrame = ff, letterSkip = ls)) to "err=$err filler=$ff huruf=$ls")
+            for (jf in listOf(0, 1)) for (jm in listOf(3f, 4f, 6f)) for (jl in listOf(2, 3, 4)) {
+                add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpForeign = jf, jumpMargin = jm, jumpLetters = jl) to "asing=$jf margin=$jm huruf=$jl")
             }
         }
         for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }

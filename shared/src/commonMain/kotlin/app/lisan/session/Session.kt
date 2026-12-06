@@ -32,12 +32,15 @@ class SessionConfig(
     val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
     val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
     val earlyTokens: Int = 2,      // early Salah: letters heard since the last confirmed word that fit no nearby word
+    val jumpForeign: Int = 1,      // position jump: foreign letters (exact) that open the spotter decision
+    val jumpMargin: Float = 3f,    // ... lead of the new ayah over every other candidate (log-prob)
+    val jumpLetters: Int = 3,      // ... letters of it already matched
     // voice correction only on strong evidence (the red mark uses errorScore / earlyTokens)
     val soundScore: Float = -7f,   // mean letter goodness of a wrong word
     val soundForeign: Int = 2,     // foreign letters for an early Salah
     val soundSubst: Boolean = true, // the expected word not matched at all (filler path)
     val soundSkip: Boolean = true,  // a skipped word
-    val align: AlignConfig = AlignConfig(),
+    val align: AlignConfig = AlignConfig(lenient = !strict),
 )
 
 class ErrorRecord(val word: Int, val kind: String, val heard: String?, val startMs: Long, val endMs: Long) {
@@ -82,10 +85,13 @@ class Session(
     private val aligner = Aligner(
         letters = range.map { words[it].letters }, ayahStart = IntArray(range.count()) { maxOf(0, ayahStartAbs[base + it] - base) },
         blank = blank, vocab = vocab, cfg = cfg.align,
+        // isti'adzah and basmalah before the first word are not part of the range (except Al-Fatihah, where the
+        // basmalah is its first ayah): optional, never judged
+        intro = if (words[range.first].verseKey == "1:1") listOf(ISTIADZAH) else listOf(ISTIADZAH, BASMALAH),
     )
     // the finders match what the model emits, so they use its own spelling where known
     private val finder = PositionFinder(range.map { words[it].tokens2 ?: words[it].tokens })
-    private val spotter = AyahSpotter(range.map { words[it].tokens2 ?: words[it].tokens }, range.filter { ayahStartAbs[it] == it }.map { it - base }, blank)
+    private val spotter = AyahSpotter(range.map { words[it].letters }, range.filter { ayahStartAbs[it] == it }.map { it - base }, blank, vocab)
     private var spotting = true // the spotter runs from the last confirmed word (and from the session start)
 
     val states = Array(words.size) { WordState.HIDDEN }
@@ -121,6 +127,13 @@ class Session(
     private var gateEndNs = Long.MIN_VALUE
     private var playedLetters = "" // letters of the correction being played: hearing them is not barge-in
     private val skel = vocab.map { Skeleton.of(it) }
+    private val skelLenient = skel.map { Skeleton.lenient(it) }
+    private fun tokLetters(t: Int) = if (cfg.align.lenient) skelLenient[t] else skel[t]
+    private fun wordLetters(w: Int) = words[w].letters.let { if (cfg.align.lenient) Skeleton.lenient(it) else it }
+    // barge-in: frames heard while a correction plays go to the aligner with the played word's own tokens masked (we
+    // know exactly what the reciter says); words overlapping those frames are never marked
+    private val masked = FloatArray(blank + 1)
+    private val playback = ArrayList<IntRange>() // aligner frames heard during playback
     private var bargeIn = 0
     private var awaitingRepeat = -1
     private val queued = ArrayList<Int>()
@@ -149,8 +162,15 @@ class Session(
      * One 80 ms log-prob frame. [tMs] = audio time of the frame end, [capturedNs] = its capture time, [voiced] = the
      * mic heard speech around it (the model can emit only blanks for a repeated stretch, so blanks alone are not silence).
      */
-    fun onFrame(lp: FloatArray, off: Int, tMs: Long, capturedNs: Long, voiced: Boolean = false) {
-        if (gatedAt(capturedNs)) { bargeInCheck(lp, off); publish(); return }
+    fun onFrame(frameLp: FloatArray, frameOff: Int, tMs: Long, capturedNs: Long, voiced: Boolean = false) {
+        var lp = frameLp; var off = frameOff
+        if (gatedAt(capturedNs)) {
+            for (t in 0..blank) masked[t] = if (t < blank && tokLetters(t).let { it.isNotEmpty() && it in playedLetters }) MASKED else frameLp[frameOff + t]
+            lp = masked; off = 0
+            bargeInCheck()
+            val f = frameMs.size
+            if (playback.lastOrNull()?.last == f - 1) playback[playback.lastIndex] = playback.last().first..f else playback += f..f
+        }
         frameMs += tMs
         if (voiced) lastVoicedMs = tMs
         val snap = aligner.step(lp, off)
@@ -192,14 +212,17 @@ class Session(
         // next word is being said wrong (early Salah, §5.4)
         // after a jump nothing may be confirmed yet: the finder measures against the last known position too
         val lostAt = if (lastWord < base && confirmed.isEmpty()) -1 else maxOf(confirmed.maxOrNull() ?: -1, lastWord) + 1
-        val foreign = if (lostAt < 0) null else foreignSinceConfirm(f, lostAt)
+        // evidence of leaving the text, on exact letters in both modes (Lancar's merged classes would hide a jump)
+        val foreign = if (lostAt < 0) null else foreignSinceConfirm(f, lostAt, exact = true, need = cfg.jumpForeign)
+        val atStart = lastWord < base && confirmed.isEmpty() // nothing read yet: where did the reciter start?
         var jumped = false
         if (spotting) {
+            spotter.lenient = cfg.align.lenient
             spotter.step(lp, off)
-            val hit = spotter.best()
+            val hit = spotter.best(cfg.jumpMargin, cfg.jumpLetters)
             when {
                 // only with evidence of leaving the text: a lagging path or a similar ayah opening is not a jump
-                hit != null && foreign != null && !spotter.isExpected(hit) && isJump(base + hit.first) -> {
+                hit != null && (foreign != null || atStart) && !spotter.isExpected(hit) && isJump(base + hit.first) -> {
                     jump(lastWord + 1, base + hit.first + maxOf(hit.second, 1) - 1, tMs); jumped = true
                 }
                 hit != null || spotter.frames >= SPOT_FRAMES -> spotting = false // on track, or nothing clear
@@ -213,7 +236,7 @@ class Session(
                 else if (lastWord >= base && (snap.word < 0 || snap.inFiller) && to > lastWord) { resync(to); jumped = true }
             }
         }
-        if (!jumped) confirmed.maxOrNull()?.let { c -> foreignSinceConfirm(f, c + 1)?.let { earlySalah(it, c + 1, tMs) } }
+        if (!jumped && !inPlayback(lastConfirmFrame + 1, f)) confirmed.maxOrNull()?.let { c -> foreignSinceConfirm(f, c + 1)?.let { earlySalah(it, c + 1, tMs) } }
 
         // 4. silence: Di akhir ayat corrections, hints like a teacher, end of the range
         val silentMs = if (lastVoicedMs < 0) snap.blankRun * 80L else minOf(snap.blankRun * 80L, tMs - lastVoicedMs)
@@ -238,19 +261,20 @@ class Session(
      */
     private fun earlySalah(heardIds: IntArray, w: Int, tMs: Long) {
         if (w > range.last || w <= maxReached || states[w] !in setOf(WordState.HIDDEN, WordState.HINTED, WordState.SUSPECT) || holding) return
-        val foreign = heardIds.count { skel[it].isNotEmpty() }
+        val foreign = heardIds.count { tokLetters(it).isNotEmpty() }
         wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs,
             sound = foreign >= cfg.soundForeign)
     }
 
     /** Letters heard since the last confirmed word, if at least [SessionConfig.earlyTokens] of them fit no word near [w]. */
-    private fun foreignSinceConfirm(f: Int, w: Int): IntArray? {
+    private fun foreignSinceConfirm(f: Int, w: Int, exact: Boolean = false, need: Int = cfg.earlyTokens): IntArray? {
         if (w > range.last) return null
         val heardIds = aligner.heard(lastConfirmFrame + 1, f)
-        if (heardIds.size < cfg.earlyTokens) return null
+        if (heardIds.size < need) return null
         // letters of the next 3 words and of the repeat targets behind (a repeat is not a substitution, §5.5)
-        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).joinToString("") { words[it].letters }
-        return heardIds.takeIf { ids -> ids.count { skel[it].let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens }
+        val ws = maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)
+        val near = ws.joinToString("") { if (exact) words[it].letters else wordLetters(it) }
+        return heardIds.takeIf { ids -> ids.count { (if (exact) skel[it] else tokLetters(it)).let { k -> k.isNotEmpty() && k !in near } } >= need }
     }
 
     /**
@@ -270,6 +294,7 @@ class Session(
     private fun isAyahEnd(w: Int) = w >= 0 && (w + 1 >= words.size || words[w + 1].verseKey != words[w].verseKey)
 
     private fun decide(seg: Aligner.Seg, tMs: Long) {
+        if (seg.word >= range.count()) return // isti'adzah / basmalah before the range
         val w = base + seg.word
         when (seg.kind) {
             Aligner.Kind.BACK -> { // repeat candidate; becomes a repeat once 2 words after it are read
@@ -304,8 +329,11 @@ class Session(
         }
         if (repeating && w > repeatFrom) { repeating = false; emit(RecitationEvent.RepeatEnded(id(w), tMs)); repeatFrom = -1 }
 
+        // read while a correction was playing: the evidence is mixed with the reciter's voice, so no mark either way
+        val overlapped = inPlayback(seg.start, seg.end)
         when (seg.kind) {
             Aligner.Kind.WORD -> when {
+                overlapped && seg.score < cfg.okScore -> if (!reRead) confirmGood(w, tMs)
                 seg.score >= cfg.okScore -> {
                     confirmGood(w, tMs)
                     if (!reRead && seg.worst < cfg.suspectScore && states[w] == WordState.REVEALED) { // Ragu: a doubtful token
@@ -320,8 +348,8 @@ class Session(
                 else -> wrong(w, if (Skeleton.of(heardTxt) == words[w].letters) ErrorKind.HARAKAT else ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs,
                     sound = seg.score < cfg.soundScore)
             }
-            Aligner.Kind.SUBST -> if (!reRead) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs, sound = cfg.soundSubst)
-            Aligner.Kind.SKIP -> if (!reRead) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)
+            Aligner.Kind.SUBST -> if (!reRead && !overlapped) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs, sound = cfg.soundSubst)
+            Aligner.Kind.SKIP -> if (!reRead && !overlapped) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)
             else -> {}
         }
     }
@@ -405,7 +433,7 @@ class Session(
         correctingPrev = states[mark]
         correctingWord = mark
         states[mark] = WordState.CORRECTING
-        playedLetters = ws.joinToString("") { words[it].letters }
+        playedLetters = ws.joinToString("") { wordLetters(it) }
         bargeIn = 0
         playStartNs = nowNs()
         gateEndNs = Long.MAX_VALUE
@@ -422,11 +450,14 @@ class Session(
     private fun gatedAt(capturedNs: Long) = capturedNs >= playStartNs && capturedNs <= gateEndNs
 
     /** User keeps reading over the correction: stop it with a 30 ms fade (§5.4). */
-    private fun bargeInCheck(lp: FloatArray, off: Int) {
+    /** The reciter keeps reading over the correction: stop it at once with a 30 ms fade (§5.4). [masked] = this frame. */
+    private fun bargeInCheck() {
         var am = 0
-        for (k in 0..blank) if (lp[off + k] > lp[off + am]) am = k
-        if (am != blank && skel[am].isNotEmpty() && skel[am] !in playedLetters && ++bargeIn >= 2 && player?.playing == true) player.stop(30)
+        for (k in 0..blank) if (masked[k] > masked[am]) am = k
+        if (am != blank && tokLetters(am).isNotEmpty() && ++bargeIn >= 2 && player?.playing == true) player.stop(30)
     }
+
+    private fun inPlayback(a: Int, b: Int) = playback.any { it.first <= b && a <= it.last }
 
     // ---- hints (§5.6) ----
 
@@ -451,7 +482,7 @@ class Session(
     private fun correctSilently(ws: List<Int>) {
         val p = player ?: return
         playStartNs = nowNs(); gateEndNs = Long.MAX_VALUE
-        playedLetters = ws.joinToString("") { words[it].letters }
+        playedLetters = ws.joinToString("") { wordLetters(it) }
         if (!p.play(ws.map { words[it].audioKey }, cfg.volume) { gateEndNs = it + cfg.gateTailMs * 1_000_000L }) gateEndNs = Long.MIN_VALUE
     }
 
@@ -502,6 +533,9 @@ class Session(
 
     private companion object {
         const val SPOT_FRAMES = 40
+        const val MASKED = -30f // log-prob of a token the playing reciter is known to say
+        val ISTIADZAH = listOf("اعوذ", "بالله", "من", "الشيطان", "الرجيم")
+        val BASMALAH = listOf("بسم", "الله", "الرحمن", "الرحيم")
         val AYAH_HINT_STEPS = intArrayOf(0, 2000, 5000) // after cfg.ayahStallMs: hint 1, +2 s hint 2, +3 s hint 3
     }
 
