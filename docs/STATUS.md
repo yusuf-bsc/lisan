@@ -1,6 +1,37 @@
 # STATUS · M1 native (2026-12-06, sore → malam)
 
-Branch `native-m1`, belum di-push. Semua angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**.
+Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
+
+## Galaxy A52 vs Note 9 (2026-12-06 malam)
+
+Galaxy A52 (SM-A525F, Android 14, Snapdragon 720G), APK debug yang sama, Lancar, koreksi Langsung. Battery Saver
+dimatikan selama uji lalu dikembalikan. HP dipanaskan ±7 menit dengan benchmark. A52 jauh lebih dingin daripada Note 9
+dan satu langkah 160 ms hanya ±60 ms, sehingga Pacer memakai langkah **160 ms** hampir sepanjang sesi. Note 9 yang
+panas memakai 560 ms.
+
+| Rekaman Qahtani An-Naba 1–40 | Note 9, langkah 560 | A52, langkah 160 (otomatis) | A52, langkah 560 (dipaku) |
+| --- | --- | --- | --- |
+| Suhu baterai akhir (status termal) | 40–42 °C | 34,0 °C bersih, 35,6 °C kesalahan (2) | 35,2 °C (1) |
+| Bersih: kata selesai → terbuka, p50 / p95 | 461 / 735 ms | **183 / 571 ms** | – |
+| Bersih: Salah / Ragu / suara | 0 / 0 / 0 | 0 / 1 / 0 | – |
+| Kesalahan: kata selesai → terbuka, p50 / p95 | 489 / 1413 ms | 255 / 3168 ms | 423 / 1005 ms |
+| Kesalahan: awal kesalahan → suara, p50 / p95 | 2,5 / 6,7 s (n=11) | 6,4 / 7,6 s (n=12) | 3,0 / 7,0 s (n=11) |
+| Salah palsu per kata benar | 2/155 = 1,3% | 6/155 = **3,9%** ❌ | 3/155 = 1,9% |
+| Suara palsu | 0% | 0% | 0% |
+| Recall tanda / suara | 15/18, 11/18 | 16/18, 12/18 | 16/18, 11/18 |
+| Langkah dengan penanda tertinggal > 1 s | 7% | 13% | 8% |
+| Lag pipeline p50 / p95 / maks | 288 / 428 / 638 ms | 103 / 158 / 278 ms | 177 / 223 / 356 ms |
+
+**Temuan:**
+- Dengan langkah 160 ms, kata benar terbuka paling cepat. Di sekitar kesalahan, penyelaras lebih lama memutuskan dan
+  Salah palsu melewati 3%.
+- Feed yang sama di A52 dengan langkah dipaku 560 ms kembali setara Note 9. Jadi penyebabnya ukuran langkah, bukan HP.
+- Sampel satu sesi per setelan. Selisih Salah palsu (6 vs 3 kata) masih bisa variasi, tetapi penanda tertinggal dan
+  p95 kata terbuka konsisten.
+
+**Belum diputuskan:** langkah minimum 560 ms untuk semua HP (target terpenuhi di kedua HP, kata terbuka ±250 ms lebih
+lambat), atau tetap 160 ms bila HP mampu. Untuk uji, langkah bisa dipaku dengan `--ei step 560` (debug saja) di
+samping `--es feed`.
 
 ## Putaran terbaru: barge-in, lompat ayat, pembuka, latensi (2026-12-06 sore)
 
