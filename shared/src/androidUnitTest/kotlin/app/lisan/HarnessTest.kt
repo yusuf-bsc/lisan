@@ -50,7 +50,7 @@ class HarnessTest {
         val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
-        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>()
+        val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>(); val latErrBy = sortedMapOf<String, ArrayList<Long>>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
         override fun toString() = buildString {
@@ -62,6 +62,7 @@ class HarnessTest {
             append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
+            for ((k, v) in latErrBy) append(" · salah[$k] p50 ${p(v, .5)} p95 ${p(v, .95)}")
         }
         val score get() = recall.filterKeys { it != "jump" }.values.sumOf { it[0].toDouble() / maxOf(1, it[1]) } - 3.0 * faError / maxOf(1, okWords)
     }
@@ -119,7 +120,7 @@ class HarnessTest {
                     if (dev != null) {
                         events.firstOrNull { (it is RecitationEvent.WordSuspect && it.wordId == id) }?.let { res.latSuspect += avail(it.t) - dev }
                         events.firstOrNull { (it is RecitationEvent.WordError && it.wordId == id) || (it is RecitationEvent.WordSkipped && it.wordId == id) }
-                            ?.let { res.latError += avail(it.t) - dev }
+                            ?.let { res.latError += avail(it.t) - dev; res.latErrBy.getOrPut(kind) { ArrayList() } += avail(it.t) - dev }
                     }
                 }
                 "jump" -> {

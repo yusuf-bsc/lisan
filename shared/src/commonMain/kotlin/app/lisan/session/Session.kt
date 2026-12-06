@@ -17,7 +17,7 @@ class SessionConfig(
     // token goodness = log p expected − log p best (0 is clean). Salah uses the mean token goodness (Aligner.Seg.score),
     // Ragu the worst token (more sensitive, never plays a sound). Tuned by HarnessTest (§8, docs/STATUS.md).
     val okScore: Float = -3f,
-    val suspectScore: Float = -4f,
+    val suspectScore: Float = -6f,
     val errorScore: Float = -6f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
@@ -25,6 +25,7 @@ class SessionConfig(
     val lostFrames: Int = 15,
     val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
     val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
+    val earlyTokens: Int = 2,      // early Salah: letters heard since the last confirmed word that fit no nearby word
     val align: AlignConfig = AlignConfig(strict = strict),
 )
 
@@ -80,6 +81,7 @@ class Session(
     val hintsUsed = HashSet<Int>()
     val selfCorrected = HashSet<Int>()
     private val confirmed = HashSet<Int>()
+    private var lastConfirmFrame = 0
     private val processed = HashSet<Aligner.Seg>()
     private val frameMs = ArrayList<Long>()
 
@@ -166,6 +168,7 @@ class Session(
                 emit(RecitationEvent.WordSuspect(id(w), -99f, tMs))
             }
         }
+        earlySalah(f, tMs)
 
         // 3. lost: far jump or start elsewhere
         if (snap.inFiller && snap.fillerFrames >= cfg.lostFrames || snap.word < 0 && f >= cfg.lostFrames && snap.blankRun < 3) {
@@ -187,6 +190,22 @@ class Session(
         }
         if (toast != null && nowNs() > toastUntil) toast = null
         publish()
+    }
+
+    /**
+     * Mid-word Salah (§5.4): the reciter is clearly saying something else in place of the next word, so do not wait
+     * for the word after it. Path-independent: with peaky CTC the best path idles in the previous word's blank.
+     */
+    private fun earlySalah(f: Int, tMs: Long) {
+        val w = (confirmed.maxOrNull() ?: return) + 1
+        if (w > range.last || w <= maxReached || states[w] !in setOf(WordState.HIDDEN, WordState.HINTED, WordState.SUSPECT) || holding) return
+        val heardIds = aligner.heard(lastConfirmFrame + 1, f)
+        if (heardIds.size < cfg.earlyTokens) return
+        // letters of the next 3 words and of the repeat targets behind (a repeat is not a substitution, §5.5)
+        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).flatMap { words[it].tokens.toList() }
+            .joinToString("") { skeleton(vocab[it]) }
+        if (heardIds.count { skeleton(vocab[it]).let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens)
+            wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs)
     }
 
     private fun isAyahEnd(w: Int) = w >= 0 && (w + 1 >= words.size || words[w + 1].verseKey != words[w].verseKey)
@@ -266,6 +285,7 @@ class Session(
         val st = states[w]
         if (w in confirmed && st !in setOf(WordState.ERROR, WordState.SKIPPED, WordState.SUSPECT)) return
         confirmed += w
+        lastConfirmFrame = frameMs.size - 1
         when {
             w == awaitingRepeat -> {
                 states[w] = WordState.CORRECTED_AFTER_LISTEN; awaitingRepeat = -1
