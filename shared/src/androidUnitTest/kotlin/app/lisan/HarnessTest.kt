@@ -201,8 +201,8 @@ class HarnessTest {
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
         val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
             SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar") else buildList {
-            for (jf in listOf(0, 1)) for (jm in listOf(3f, 4f, 6f)) for (jl in listOf(2, 3, 4)) {
-                add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpForeign = jf, jumpMargin = jm, jumpLetters = jl) to "asing=$jf margin=$jm huruf=$jl")
+            for (jw in listOf(0, 1, 2)) for (jl in listOf(3, 5)) {
+                add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpWords = jw, jumpLetters = jl) to "kata=$jw huruf=$jl")
             }
         }
         for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }

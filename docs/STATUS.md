@@ -1,8 +1,66 @@
-# STATUS · M1 native (2026-12-06, malam)
+# STATUS · M1 native (2026-12-06, sore → malam)
 
 Branch `native-m1`, belum di-push. Semua angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**.
 
-## Putaran terbaru: Salah palsu ±10% → ≤ 3%
+## Putaran terbaru: barge-in, lompat ayat, pembuka, latensi (2026-12-06 sore)
+
+Semua angka HP diukur di Note 9 yang dipanaskan (40–42 °C, perlambatan ×2,9–3,3, sehingga sebagian besar langkah
+560 ms), dengan Mode Lancar dan koreksi suara **Langsung**. Sumbernya rekaman Qahtani An-Naba 1–40 yang diputar real
+time lewat jalur aplikasi.
+
+**1. Membaca saat koreksi berbunyi (ADR 0011).** Audio selama pemutaran kini diteruskan ke penyelaras, dengan token
+yang mengeja kata yang sedang diputar qari dimasking. Koreksi berhenti seketika saat huruf lain terdengar (fade 30 ms).
+Kata yang tumpang tindih dengan jendela pemutaran tidak pernah ditandai.
+
+| Rekaman berisi 18 kesalahan sengaja (8 terlewat, 10 tertukar), koreksi Langsung | Sebelum | Sesudah | Target |
+| --- | --- | --- | --- |
+| Salah palsu per kata benar | 20/155 = 12,9% | **2/155 = 1,3%** | ≤ 3% ✅ |
+| Suara koreksi palsu per kata benar | 7/155 = 4,5% | **0/155 = 0%** | ≤ 1% ✅ |
+| Recall tanda (terlewat + tertukar) | 17/18 | 15/18 = 83% | ≥ 85% ⚠️ (kurang 1 kata; sampel kecil) |
+| Recall suara | 13/18 | 11/18 | |
+| Lompatan posisi palsu | – | 0 | |
+
+Pada rekaman bersih dengan koreksi Langsung: 173/173 kata terkonfirmasi, 0 Salah, 0 Ragu, 0 suara, dan penanda tidak
+pernah tertinggal > 1 s.
+
+**2. Lompat ayat.** Pencari posisi (`AyahSpotter`) kini memakai pembanding huruf imla'i yang sama.
+
+| Harness, langkah 160 ms, Lancar | Sebelum | Sesudah | Target |
+| --- | --- | --- | --- |
+| Lompat ayat terdeteksi | 76% | **93%** (560 ms: 97%) | ≥ 85% ✅ |
+| Posisi baru ketemu (audio), p50 / p95 | 2,9 / 5,5 s | **2,1 / 4,4 s** (560 ms: 1,8 / 4,6 s) | ≤ 1,5 s ❌ |
+| Lompatan palsu (2 sesi panjang) | 0 | 0 | |
+| Salah palsu semua kata / sesi panjang | 1,3% / 0,3% | 1,4% / 0,0% | tidak naik ✅ |
+
+Target 1,5 s tidak tercapai. Tanpa syarat "ada huruf asing" bisa 1,7 s, tetapi muncul 4–17 lompatan palsu. Batasnya
+kecepatan model mengeluarkan huruf ayat baru (±0,5 s sesudah kata dimulai), ditambah kata pertama ayat baru yang
+harus selesai dulu. Syarat kata pertama itu ditambahkan setelah uji di HP: satu kata pengganti yang kebetulan berasal
+dari ayat lain sempat dianggap lompat ke ayat itu.
+
+**3. Isti'adzah/basmalah.**
+- Keduanya kini kata pembuka opsional di awal sesi dan tidak pernah dinilai; untuk rentang yang dimulai di 1:1, hanya
+  isti'adzah.
+- Diuji dengan isti'adzah + basmalah Husary dan basmalah Qahtani (EveryAyah) sebelum An-Naba dan Al-'Adiyat: Lancar 0
+  Salah palsu (langkah 160 ms).
+- **Temuan:** kasus عَمَّ di awal bukan karena basmalah, karena klip Qahtani 78:1 tidak berisi basmalah. Model
+  mendengar ع Qahtani sebagai أ. Penyebab ini diatasi dengan kelas huruf dekat makhraj di Lancar (ع/ا, ح/ه, س/ص/ث, د/ض,
+  ذ/ز/ظ, ت/ط, ك/ق). Di Ketat, huruf-huruf ini tetap dibedakan.
+
+**4. Latensi di Note 9 (HP panas, sebagian besar langkah 560 ms):**
+
+| | p50 | p95 |
+| --- | --- | --- |
+| Kata selesai diucapkan → kata terbuka di layar (rekaman bersih) | **461 ms** | **735 ms** |
+| — rekaman berisi kesalahan | 489 ms | 1413 ms |
+| Awal kesalahan → suara koreksi terdengar (11 dari 18 kesalahan berbunyi) | **2,5 s** | **6,7 s** |
+
+Di harness (langkah 160 ms, HP dingin): kata terbuka p50 32 ms, Salah p50 1,6 s. Suara koreksi kini jauh lebih
+selektif daripada tanda merah, sehingga suara keluar lebih lambat dari tanda: ia menunggu bukti kuat (kata tidak cocok
+sama sekali, kata terlewat, atau ≥ 2 huruf asing).
+
+Di HP uji: koreksi suara sudah **Langsung** dan mode **Lancar**.
+
+## Putaran sebelumnya: Salah palsu ±10% → ≤ 3%
 
 Keputusan Anda sudah diterapkan:
 - **Lancar menjadi default** (instalasi baru; di HP uji sudah saya pindahkan ke Lancar).
@@ -162,9 +220,9 @@ per set ada di `.cache/harness*/report.txt`, termasuk daftar kata Salah palsu se
 
 ## Yang belum atau tidak pasti
 
-- **Barge-in:** membaca menimpa koreksi yang sedang berbunyi membuat kata-kata di jendela itu tidak terdengar oleh
-  penyelaras (uji feed: Salah palsu 12,9% dengan koreksi Langsung, 2,6% dengan koreksi Mati).
-- **Lompat ayat:** recall turun ke 76%, dan pemulihan posisi p50 2,9 s (sebelumnya 84%, 2,1 s).
+- **Lompat ayat:** posisi baru p50 ±2 s, belum ≤ 1,5 s (ADR 0011).
+- **Suara koreksi** p50 2,5 s setelah awal kesalahan; 61% kesalahan sengaja di HP berbunyi (tanda merah 83%).
+- **Basmalah di antara dua surat** dalam satu rentang belum diperlakukan sebagai pembuka.
 - **Harakat** tidak dinilai di mode mana pun (label Ketat menyatakannya).
 - **Uji ini memakai rekaman**, bukan mic sungguhan: satu qari (Qahtani), satu surat. Kesalahan di feed dibuat dengan
   memotong audio.
@@ -191,7 +249,17 @@ per set ada di `.cache/harness*/report.txt`, termasuk daftar kata Salah palsu se
 Siapkan: Battery Saver mati, layar menyala, speaker HP. Nyalakan overlay debug (ketuk judul Pengaturan 5×). Setelah
 uji, tarik log sesi (perintah di atas) dan kirimkan ke saya bersama hasil centangnya.
 
-**Putaran terbaru (Salah palsu)**
+**Putaran terbaru (barge-in, lompat, pembuka)**
+- [ ] **Barge-in.** Saat koreksi berbunyi, terus membaca kata berikutnya. Koreksi harus berhenti seketika, dan kata yang
+      Anda baca saat itu tidak boleh ditandai merah.
+- [ ] **Diam mendengarkan koreksi**, lalu ulangi kata itu: tidak ada tanda tambahan, kata tercatat "diulang setelah
+      disimak".
+- [ ] **Isti'adzah + basmalah** sebelum ayat pertama: tidak ada tanda, kata pertama tidak merah.
+- [ ] **Lompat** dari ayat 3 ke ayat 20: penanda pindah ±2 detik setelah Anda mulai ayat 20.
+- [ ] **Mengganti satu kata dengan kata dari ayat lain** (terutama kata pertama ayat itu): kata itu merah, penanda
+      tidak pindah ke ayat lain.
+
+**Putaran sebelumnya (Salah palsu)**
 - [ ] **Bacaan benar, satu surat, Mode Lancar, koreksi Langsung.** Hitung tanda merah dan suara koreksi. Target: merah
       ≤ 3 per 100 kata, suara ≤ 1 per 100 kata.
 - [ ] **Kata dengan ق/ك.** Catat setiap kata ق/ك yang masih ditandai (log mencatat apa yang terdengar).

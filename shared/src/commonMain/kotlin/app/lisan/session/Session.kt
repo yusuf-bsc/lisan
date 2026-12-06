@@ -34,7 +34,8 @@ class SessionConfig(
     val earlyTokens: Int = 2,      // early Salah: letters heard since the last confirmed word that fit no nearby word
     val jumpForeign: Int = 1,      // position jump: foreign letters (exact) that open the spotter decision
     val jumpMargin: Float = 3f,    // ... lead of the new ayah over every other candidate (log-prob)
-    val jumpLetters: Int = 3,      // ... letters of it already matched
+    val jumpLetters: Int = 5,      // ... letters of it already matched
+    val jumpWords: Int = 1,        // ... words of it already completed (one word alone may be a substituted word)
     // voice correction only on strong evidence (the red mark uses errorScore / earlyTokens)
     val soundScore: Float = -7f,   // mean letter goodness of a wrong word
     val soundForeign: Int = 2,     // foreign letters for an early Salah
@@ -222,7 +223,7 @@ class Session(
             val hit = spotter.best(cfg.jumpMargin, cfg.jumpLetters)
             when {
                 // only with evidence of leaving the text: a lagging path or a similar ayah opening is not a jump
-                hit != null && (foreign != null || atStart) && !spotter.isExpected(hit) && isJump(base + hit.first) -> {
+                hit != null && hit.second >= cfg.jumpWords && (foreign != null || atStart) && !spotter.isExpected(hit) && isJump(base + hit.first) -> {
                     jump(lastWord + 1, base + hit.first + maxOf(hit.second, 1) - 1, tMs); jumped = true
                 }
                 hit != null || spotter.frames >= SPOT_FRAMES -> spotting = false // on track, or nothing clear

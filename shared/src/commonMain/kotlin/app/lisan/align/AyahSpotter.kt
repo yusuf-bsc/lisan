@@ -93,7 +93,9 @@ class AyahSpotter(
                         val v = src + lp[off + t]; val e = i + ks[i][j]
                         if (v > nr[e]) { nr[e] = v; nt[e] = t }
                     }
-                    ng[i + 1] = max(ng[i + 1], from - (if (Skeleton.isWeak(l[i])) WEAK_PASS else LETTER_PASS) + gapEm)
+                    // a letter the model did not write may be passed, but not the first one: a real ayah start is heard
+                    // from its start (otherwise a lone word of another ayah, said by mistake, looks like a jump there)
+                    if (i > 0 || Skeleton.isWeak(l[0])) ng[i + 1] = max(ng[i + 1], from - (if (Skeleton.isWeak(l[i])) WEAK_PASS else LETTER_PASS) + gapEm)
                 }
             }
             ng.copyInto(gc, 0, 0, n + 1); nr.copyInto(rc, 0, 0, n + 1); nt.copyInto(tc, 0, 0, n + 1)
