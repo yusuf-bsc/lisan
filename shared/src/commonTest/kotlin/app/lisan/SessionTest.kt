@@ -1,6 +1,8 @@
 package app.lisan
 
 import app.lisan.data.Mushaf
+import app.lisan.platform.CorrectionPlayer
+import app.lisan.platform.nowNs
 import app.lisan.session.CorrectionMode
 import app.lisan.session.ErrorKind
 import app.lisan.session.RecitationEvent
@@ -112,5 +114,28 @@ class SessionTest {
         val r = run(say(w(0), w(1)) + List(40) { frame(blank) })
         assertEquals(WordState.HINTED, r.session.states[2])
         assertTrue(r.events.any { it is RecitationEvent.Stall && it.level == 1 })
+    }
+
+    @Test fun correctionAudioPickedUpByMicIsIgnored() {
+        var end: ((Long) -> Unit)? = null
+        val player = object : CorrectionPlayer {
+            override fun preload(keys: Collection<String>) {}
+            override fun play(keys: List<String>, volume: Float, onEnd: (Long) -> Unit): Boolean { end = onEnd; return true }
+            override fun playRecording(pcm16k: ShortArray, from: Int, to: Int) {}
+            override fun stop(fadeMs: Int) {}
+            override val playing get() = end != null
+            override fun isHighLatencyRoute() = false
+        }
+        val s = Session(mushaf(), 0..10, vocab, blank, player, SessionConfig(correction = CorrectionMode.LANGSUNG)) {}
+        var t = 0L
+        fun feed(fs: List<FloatArray>, cap: () -> Long) = fs.forEach { s.onFrame(it, 0, t, cap()); t += 80 }
+        feed(say(w(0), w(1), w(3), w(4)) + List(10) { frame(blank) }) { nowNs() }
+        assertTrue(end != null, "skipped word should start a correction")
+        val during = s.states[2]
+        feed(say(w(2)) + List(6) { frame(blank) }) { nowNs() } // the reciter's word, heard by the mic while gated
+        assertEquals(during, s.states[2])
+        end!!(nowNs())
+        feed(say(w(2)) + List(6) { frame(blank) }) { nowNs() + 1_000_000_000L } // the user repeats it after the gate
+        assertTrue(s.states[2] != during, s.states.toList().toString())
     }
 }
