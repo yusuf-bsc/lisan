@@ -1,5 +1,7 @@
 package app.lisan.data
 
+import app.lisan.align.Skeleton
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -21,9 +23,10 @@ class Word(
     val norm: String,
     val hizb: Int,
     val tokens2: IntArray? = null, // the model's own spelling of the word, when it differs (tools/observe_tokens.py)
+    val imlaei: String = "",       // imla'i spelling (QF text_imlaei): what the recognizer is compared with (ADR 0010)
 ) {
-    /** Accepted token spellings: canonical (quran.json) and, if any, as the model writes it in streaming use. */
-    val variants get() = listOfNotNull(tokens, tokens2)
+    /** Letters the reciter must say: skeleton of the imla'i spelling (falls back to the model's text, then Uthmani). */
+    val letters: String get() = Skeleton.of(imlaei.ifEmpty { norm.ifEmpty { text } }).ifEmpty { "ا" }
     val surah = verseKey.substringBefore(':').toInt()
     val ayah = verseKey.substringAfter(':').toInt()
     /** File key of the reciter's word audio. */
@@ -58,6 +61,7 @@ class Mushaf(json: String) {
             norm = o["norm"]?.jsonPrimitive?.content ?: "",
             hizb = o["hizb"]?.jsonPrimitive?.int ?: 0,
             tokens2 = o["tokens2"]?.jsonArray?.map { t -> t.jsonPrimitive.int }?.toIntArray(),
+            imlaei = o["imlaei"]?.jsonPrimitive?.content ?: "",
         )
     }
     /** Recitable words only, reading order. Index into this list = word index used by the aligner. */

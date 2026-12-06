@@ -43,7 +43,9 @@ class HarnessTest {
 
     class Result(val name: String) {
         val recall = HashMap<String, IntArray>()   // kind -> [hit, total]
-        var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0
+        var okWords = 0; var faError = 0; var faSuspect = 0; var faFirst = 0; var faSound = 0
+        val soundRecall = sortedMapOf<String, IntArray>()                  // kind -> [sounded, total]
+        val longFalse = ArrayList<Int>(); val longOk = ArrayList<Int>()      // whole-surah sessions: false Salah words, all ok words
         val long = IntArray(4) // whole-surah sessions: [cases, false jumps, hints, finished]
         val faByKind = sortedMapOf<String, IntArray>() // kind -> [words read correctly, Salah on them]
         val repeats = sortedMapOf<String, IntArray>() // kind -> [cases, any sound, sound after the breath pause, mark in repeated stretch]
@@ -58,6 +60,7 @@ class HarnessTest {
         override fun toString() = buildString {
             append("$name | ")
             for ((k, v) in recall.toSortedMap()) append("$k ${v[0]}/${v[1]} (${100 * v[0] / maxOf(1, v[1])}%)  ")
+            append("| SUARA palsu ${"%.2f".format(100.0 * faSound / maxOf(1, okWords))}% recall ${soundRecall.entries.joinToString(" ") { (k, v) -> "$k ${v[0]}/${v[1]}" }} ")
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
             append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
             for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
@@ -101,12 +104,15 @@ class HarnessTest {
             val flaggedErr = events.filter { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }.map {
                 if (it is RecitationEvent.WordError) it.wordId else (it as RecitationEvent.WordSkipped).wordId }.toSet()
             val flaggedSus = events.filterIsInstance<RecitationEvent.WordSuspect>().map { it.wordId }.toSet()
+            val sounded = events.filterIsInstance<RecitationEvent.CorrectionPlayed>().map { it.wordId }.toSet()
             val labeled = labels.keys.filter { it.toIntOrNull() != null }.map { it.toInt() }.toSet()
             // false alarms over words actually recited correctly
             for (w in seq.filter { it >= 0 && it in r[0]..r[1] && it !in labeled }.toSet()) {
                 res.okWords++
                 val fk = res.faByKind.getOrPut(kind) { IntArray(2) }; fk[0]++
                 if (mushaf.words[w].id in flaggedErr) { res.faError++; fk[1]++; if (w == r[0]) res.faFirst++ }
+                if (mushaf.words[w].id in sounded) res.faSound++
+                if (kind == "long") { res.longOk += w; if (mushaf.words[w].id in flaggedErr) res.longFalse += w }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
             }
             // §6 word end -> word revealed, on synthetic correct readings (natural clips have no word timings)
@@ -126,6 +132,7 @@ class HarnessTest {
                 "skip", "subst" -> for (w in labeled) {
                     val id = mushaf.words[w].id
                     res.hit(kind, id in flaggedErr)
+                    res.soundRecall.getOrPut(kind) { IntArray(2) }.let { it[0] += if (id in sounded) 1 else 0; it[1]++ }
                     // deviation starts when the previous word ends
                     val prevIdx = seq.indexOfFirst { it == w - 1 }
                     val dev = if (prevIdx >= 0) ends[prevIdx]?.toLong() else null
@@ -194,12 +201,20 @@ class HarnessTest {
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
         val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
             SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar") else buildList {
-            for (err in listOf(-4f, -6f, -9f)) for (ff in listOf(1.5f, 2.5f, 4f)) for (sus in listOf(-3f, -4f, -6f)) {
-                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = err / 2, suspectScore = sus, errorScore = err,
-                    align = AlignConfig(fillerFrame = ff)) to "err=$err filler=$ff ragu=$sus")
+            for (err in listOf(-1.5f, -2.5f, -4f)) for (ff in listOf(1.5f, 2.5f, 4f)) for (ls in listOf(2f, 3.5f, 5f)) {
+                add(SessionConfig(correction = CorrectionMode.LANGSUNG, okScore = err / 2, errorScore = err,
+                    align = AlignConfig(fillerFrame = ff, letterSkip = ls)) to "err=$err filler=$ff huruf=$ls")
             }
         }
         for ((cfg, name) in configs) results += run(cfg, name, mushaf, vocab, cases).also { out.appendLine(it.toString()) }
+        // §3 (owner): false corrections felt most on words with ق/ك: share of false Salah words with them vs all words
+        results.firstOrNull()?.let { r0 ->
+            fun qk(w: Int) = mushaf.words[w].letters.any { it == 'ق' || it == 'ك' }
+            out.appendLine("Salah palsu sesi panjang (${r0.name}): ${r0.longFalse.size} kata, dengan ق/ك ${r0.longFalse.count(::qk)} " +
+                "(${100 * r0.longFalse.count(::qk) / maxOf(1, r0.longFalse.size)}%; dasar ${100 * r0.longOk.count(::qk) / maxOf(1, r0.longOk.size)}% dari semua kata)")
+            out.appendLine("  " + r0.longFalse.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+                .joinToString(" · ") { (w, n) -> "${mushaf.words[w].verseKey}#${mushaf.words[w].position} ${mushaf.words[w].text}×$n" })
+        }
         val best = results.maxBy { it.score }
         out.appendLine("BEST: $best")
         File(dir, "report.txt").writeText(out.toString())

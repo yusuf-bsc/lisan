@@ -21,7 +21,7 @@ CACHE = os.path.join(ROOT, '.cache', 'juz30')
 MODEL = os.path.join(ROOT, '.cache', 'models', 'streaming')
 PAGES = range(582, 605)
 API = 'https://api.quran.com/api/v4'
-FIELDS = 'code_v2,text_uthmani,page_number,line_number,char_type_name,verse_key,position'
+FIELDS = 'code_v2,text_uthmani,text_imlaei,page_number,line_number,char_type_name,verse_key,position'
 
 
 def get(url, path=None):
@@ -84,7 +84,7 @@ def main():
     words, verses, lines = [], [], []
     for p in PAGES:
         d = json.loads(get(f'{API}/verses/by_page/{p}?words=true&word_fields={FIELDS}&per_page=50&fields=text_uthmani',
-                           os.path.join(CACHE, 'pages', f'{p}.json')))
+                           os.path.join(CACHE, 'pages-imlaei', f'{p}.json')))
         assert d['pagination']['total_pages'] == 1, p
         for v in d['verses']:
             s, a = map(int, v['verse_key'].split(':'))
@@ -107,6 +107,7 @@ def main():
                                          'char_type_name', 'code_v2', 'text_uthmani')}
                 rec['hizb'] = v['hizb_number']
                 if w['char_type_name'] == 'word':
+                    rec['imlaei'] = w['text_imlaei']  # spelling the recognizer is compared with (ADR 0010); Uthmani is shown
                     rec['tokens'] = groups[gi]
                     rec['norm'] = norm[gi]
                     gi += 1

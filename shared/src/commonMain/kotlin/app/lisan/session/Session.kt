@@ -2,6 +2,7 @@ package app.lisan.session
 
 import app.lisan.align.AlignConfig
 import app.lisan.align.AyahSpotter
+import app.lisan.align.Skeleton
 import app.lisan.align.Aligner
 import app.lisan.align.PositionFinder
 import app.lisan.align.similarAyah
@@ -15,11 +16,12 @@ class SessionConfig(
     val strict: Boolean = true,
     val correction: CorrectionMode = CorrectionMode.LANGSUNG,
     val volume: Float = 0.8f,
-    // token goodness = log p expected − log p best (0 is clean). Salah uses the mean token goodness (Aligner.Seg.score),
-    // Ragu the worst token (more sensitive, never plays a sound). Tuned by HarnessTest (§8, docs/STATUS.md).
-    val okScore: Float = -4f,
-    val suspectScore: Float = -6f,
-    val errorScore: Float = -8f,
+    // letter goodness = log p token − log p best (0 is clean). Salah uses the mean over the word's letters
+    // (Aligner.Seg.score), Ragu the worst token run (never plays a sound). Ketat ("makhraj & huruf") is stricter on
+    // letters than Lancar; harakat decide nothing in either. Tuned by HarnessTest (§8, docs/ADR/0010).
+    val okScore: Float = if (strict) -0.75f else -1.25f,
+    val suspectScore: Float = if (strict) -4f else -6f,
+    val errorScore: Float = if (strict) -1.5f else -2.5f,
     val confirmDelayFrames: Int = 2,
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,       // silence mid-ayah before hint 1 (then 2x, 3x)
@@ -30,7 +32,12 @@ class SessionConfig(
     val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
     val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
     val earlyTokens: Int = 2,      // early Salah: letters heard since the last confirmed word that fit no nearby word
-    val align: AlignConfig = AlignConfig(strict = strict),
+    // voice correction only on strong evidence (the red mark uses errorScore / earlyTokens)
+    val soundScore: Float = -7f,   // mean letter goodness of a wrong word
+    val soundForeign: Int = 2,     // foreign letters for an early Salah
+    val soundSubst: Boolean = true, // the expected word not matched at all (filler path)
+    val soundSkip: Boolean = true,  // a skipped word
+    val align: AlignConfig = AlignConfig(),
 )
 
 class ErrorRecord(val word: Int, val kind: String, val heard: String?, val startMs: Long, val endMs: Long) {
@@ -73,7 +80,7 @@ class Session(
         for (i in words.indices) a[i] = if (i > 0 && words[i - 1].verseKey == words[i].verseKey) a[i - 1] else i
     }
     private val aligner = Aligner(
-        variants = range.map { words[it].variants }, ayahStart = IntArray(range.count()) { maxOf(0, ayahStartAbs[base + it] - base) },
+        letters = range.map { words[it].letters }, ayahStart = IntArray(range.count()) { maxOf(0, ayahStartAbs[base + it] - base) },
         blank = blank, vocab = vocab, cfg = cfg.align,
     )
     // the finders match what the model emits, so they use its own spelling where known
@@ -112,7 +119,8 @@ class Session(
     private var correctingPrev = WordState.ERROR
     private var playStartNs = Long.MAX_VALUE
     private var gateEndNs = Long.MIN_VALUE
-    private var playedTokens = emptySet<Int>()
+    private var playedLetters = "" // letters of the correction being played: hearing them is not barge-in
+    private val skel = vocab.map { Skeleton.of(it) }
     private var bargeIn = 0
     private var awaitingRepeat = -1
     private val queued = ArrayList<Int>()
@@ -122,7 +130,7 @@ class Session(
 
     // §5.5: after a breath pause, Salah/skip marks and jump corrections wait until the reading is back on track
     // (2 good words past everything held), so a repeat (waqf then ibtida') settles before anything sounds.
-    private class Held(val w: Int, val kind: ErrorKind?, val heard: String, val startMs: Long, val endMs: Long) // kind null = skipped
+    private class Held(val w: Int, val kind: ErrorKind?, val heard: String, val startMs: Long, val endMs: Long, val sound: Boolean) // kind null = skipped
     private var holding = false
     private var holdFrom = -1
     private var holdGood = 0
@@ -230,7 +238,9 @@ class Session(
      */
     private fun earlySalah(heardIds: IntArray, w: Int, tMs: Long) {
         if (w > range.last || w <= maxReached || states[w] !in setOf(WordState.HIDDEN, WordState.HINTED, WordState.SUSPECT) || holding) return
-        wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs)
+        val foreign = heardIds.count { skel[it].isNotEmpty() }
+        wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs,
+            sound = foreign >= cfg.soundForeign)
     }
 
     /** Letters heard since the last confirmed word, if at least [SessionConfig.earlyTokens] of them fit no word near [w]. */
@@ -239,9 +249,8 @@ class Session(
         val heardIds = aligner.heard(lastConfirmFrame + 1, f)
         if (heardIds.size < cfg.earlyTokens) return null
         // letters of the next 3 words and of the repeat targets behind (a repeat is not a substitution, §5.5)
-        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).flatMap { words[it].variants.flatMap { v -> v.toList() } }
-            .joinToString("") { skeleton(vocab[it]) }
-        return heardIds.takeIf { ids -> ids.count { skeleton(vocab[it]).let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens }
+        val near = (maxOf(base, w - cfg.align.repeatBack)..minOf(w + 2, range.last)).joinToString("") { words[it].letters }
+        return heardIds.takeIf { ids -> ids.count { skel[it].let { k -> k.isNotEmpty() && k !in near } } >= cfg.earlyTokens }
     }
 
     /**
@@ -307,31 +316,34 @@ class Session(
                 seg.score >= cfg.errorScore -> if (states[w] != WordState.SUSPECT) {
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))
                 }
-                heardTxt.isBlank() -> skipped(w, startMs, endMs, tMs) // every token passed: the word was not said
-                else -> wrong(w, if (skeleton(heardTxt) == skeleton(words[w].norm)) ErrorKind.HARAKAT else ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs)
+                seg.allPassed -> skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip) // no letter of it heard: not said
+                else -> wrong(w, if (Skeleton.of(heardTxt) == words[w].letters) ErrorKind.HARAKAT else ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs,
+                    sound = seg.score < cfg.soundScore)
             }
-            Aligner.Kind.SUBST -> if (!reRead) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs)
-            Aligner.Kind.SKIP -> if (!reRead) skipped(w, startMs, endMs, tMs)
+            Aligner.Kind.SUBST -> if (!reRead) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs, sound = cfg.soundSubst)
+            Aligner.Kind.SKIP -> if (!reRead) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)
             else -> {}
         }
     }
 
-    private fun skipped(w: Int, startMs: Long, endMs: Long, tMs: Long) {
-        if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
+    // [sound]: the mark is red either way; the voice correction plays only when the evidence is strong (far stricter
+    // than the mark, docs/ADR/0010), because a correction sounding over a correct reading is the costliest mistake
+    private fun skipped(w: Int, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
+        if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.SKIPPED
         errors += ErrorRecord(w, "skipped", null, startMs, endMs)
         emit(RecitationEvent.WordSkipped(id(w), tMs))
-        requestCorrection(w, tMs)
+        if (sound) requestCorrection(w, tMs)
     }
 
-    private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long) {
+    private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
         if (states[w] == WordState.ERROR) return
-        if (holding && w > holdFrom) { held += Held(w, kind, heardTxt, startMs, endMs); heldOk -= w; states[w] = WordState.SUSPECT; return }
+        if (holding && w > holdFrom) { held += Held(w, kind, heardTxt, startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.ERROR
         heard[w] = heardTxt; errorKind[w] = kind
         errors += ErrorRecord(w, kind.name.lowercase(), heardTxt, startMs, endMs)
         emit(RecitationEvent.WordError(id(w), kind, heardTxt.ifBlank { null }, tMs))
-        requestCorrection(w, tMs)
+        if (sound) requestCorrection(w, tMs)
     }
 
     private fun confirmGood(w: Int, tMs: Long) {
@@ -371,13 +383,8 @@ class Session(
         val ok = heldOk.toSet(); heldOk.clear()
         for (h in hs) {
             if (h.w in ok) continue // read correctly after all (repeat, path revision)
-            if (h.kind != null) wrong(h.w, h.kind, h.heard, h.startMs, h.endMs, tMs)
-            else {
-                states[h.w] = WordState.SKIPPED
-                errors += ErrorRecord(h.w, "skipped", null, h.startMs, h.endMs)
-                emit(RecitationEvent.WordSkipped(id(h.w), tMs))
-                requestCorrection(h.w, tMs)
-            }
+            if (h.kind != null) wrong(h.w, h.kind, h.heard, h.startMs, h.endMs, tMs, h.sound)
+            else skipped(h.w, h.startMs, h.endMs, tMs, h.sound)
         }
     }
 
@@ -398,7 +405,7 @@ class Session(
         correctingPrev = states[mark]
         correctingWord = mark
         states[mark] = WordState.CORRECTING
-        playedTokens = ws.flatMap { words[it].variants.flatMap { v -> v.toList() } }.toSet()
+        playedLetters = ws.joinToString("") { words[it].letters }
         bargeIn = 0
         playStartNs = nowNs()
         gateEndNs = Long.MAX_VALUE
@@ -418,7 +425,7 @@ class Session(
     private fun bargeInCheck(lp: FloatArray, off: Int) {
         var am = 0
         for (k in 0..blank) if (lp[off + k] > lp[off + am]) am = k
-        if (am != blank && am !in playedTokens && ++bargeIn >= 2 && player?.playing == true) player.stop(30)
+        if (am != blank && skel[am].isNotEmpty() && skel[am] !in playedLetters && ++bargeIn >= 2 && player?.playing == true) player.stop(30)
     }
 
     // ---- hints (§5.6) ----
@@ -444,7 +451,7 @@ class Session(
     private fun correctSilently(ws: List<Int>) {
         val p = player ?: return
         playStartNs = nowNs(); gateEndNs = Long.MAX_VALUE
-        playedTokens = ws.flatMap { words[it].variants.flatMap { v -> v.toList() } }.toSet()
+        playedLetters = ws.joinToString("") { words[it].letters }
         if (!p.play(ws.map { words[it].audioKey }, cfg.volume) { gateEndNs = it + cfg.gateTailMs * 1_000_000L }) gateEndNs = Long.MIN_VALUE
     }
 
@@ -492,7 +499,6 @@ class Session(
 
     private fun text(ids: IntArray) = ids.joinToString("") { vocab[it] }.replace('▁', ' ').trim()
 
-    private fun skeleton(s: String) = s.filter { it !in Aligner.HARAKAT && it != ' ' }
 
     private companion object {
         const val SPOT_FRAMES = 40

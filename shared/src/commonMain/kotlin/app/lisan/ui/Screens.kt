@@ -264,7 +264,9 @@ fun SettingsScreen(app: AppState) {
             }
             Group("Murojaah") {
                 Label("Mode default")
-                Segmented(listOf("Ketat", "Lancar"), if (s.strict) 0 else 1) { app.update(s.copy(strict = it == 0)) }
+                Segmented(listOf("Ketat: makhraj & huruf (harakat belum didukung)", "Lancar"), if (s.strict) 0 else 1, height = 64.dp) {
+                    app.update(s.copy(strict = it == 0))
+                }
                 Toggle("Sembunyikan nomor ayat saat murojaah", s.hideAyahNumbers) { app.update(s.copy(hideAyahNumbers = it)) }
                 Toggle("Getar saat salah", s.vibrate) { app.update(s.copy(vibrate = it)) }
             }
@@ -324,7 +326,7 @@ internal fun Segmented(labels: List<String>, selected: Int, modifier: Modifier =
         labels.forEachIndexed { i, l ->
             Box(Modifier.weight(1f).height(height - 6.dp).background(if (i == selected) C.surface3 else Color.Transparent, RoundedCornerShape(8.dp))
                 .clickable(role = Role.RadioButton) { onSelect(i) }, contentAlignment = Alignment.Center) {
-                BasicText(l, style = ui(if (height < 40.dp) 12.sp else 14.sp, 600, C.text))
+                BasicText(l, Modifier.padding(horizontal = 8.dp), style = ui(if (height < 40.dp) 12.sp else 14.sp, 600, C.text).copy(textAlign = TextAlign.Center))
             }
         }
     }

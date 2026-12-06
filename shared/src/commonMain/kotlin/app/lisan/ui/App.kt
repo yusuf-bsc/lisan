@@ -44,7 +44,7 @@ class AppDeps(
 data class Settings(
     val correction: CorrectionMode = CorrectionMode.LANGSUNG,
     val volume: Float = 0.8f,
-    val strict: Boolean = true,
+    val strict: Boolean = false, // Lancar by default (owner, 2026-12-06): harakat are not supported yet
     val hideAyahNumbers: Boolean = true,
     val vibrate: Boolean = true,
     val textScale: Float = 1f,
