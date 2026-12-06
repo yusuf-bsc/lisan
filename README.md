@@ -45,6 +45,7 @@ Butuh JDK 17 dan Android SDK (platform 35). Aset pihak ketiga tidak disimpan di 
 ```sh
 tools/.venv/Scripts/python tools/fetch_model.py    # model + re-kuantisasi
 tools/.venv/Scripts/python tools/fetch_juz30.py    # data, font, audio per kata Juz 30
+tools/.venv/Scripts/python tools/observe_tokens.py # ejaan kata versi model (butuh dua langkah di atas)
 ./gradlew :androidApp:assembleDebug
 ./gradlew :shared:testDebugUnitTest
 ```

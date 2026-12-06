@@ -1,172 +1,167 @@
-# STATUS · M1 native (2026-12-06, siang)
+# STATUS · M1 native (2026-12-06, sore)
 
-Branch `native-m1`, belum di-push. Semua angka HP di sini diukur di **Galaxy Note 9 (SM-N960F, Android 10)** dan
-tidak dibandingkan dengan angka A52 di M0.
+Branch `native-m1`, belum di-push. Semua angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**.
 
 ## Ringkas
 
-- APK debug terbaru terpasang di Note 9. Onboarding, Beranda, Pengaturan, dan Murojaah berjalan tanpa crash.
-- **Tik sekarang 320 ms** bila HP sedang dingin; kalau HP hangat atau tertahan termal, tik otomatis 560 ms (lihat
-  "Chunk 320 ms").
-- **Hasil uji membaca sungguhan belum saya terima.** Template yang dikirim masih kosong. Bacaan ke mic HP juga belum
-  pernah saya uji sendiri, karena speaker laptop tidak sampai ke mic HP (−69 dBFS).
-- **Koreksi atas laporan sebelumnya:** alarm palsu 3,2% di STATUS lama hanya berlaku untuk audio sintetis per kata.
-  Pada ayat natural yang dibaca benar, angkanya **11,6%**. Sekarang turun ke 4,0–4,6% (lihat tabel).
+Uji membaca Anda menemukan tiga masalah. Penyebab dan hasilnya:
 
-## Perbandingan sebelum/sesudah (harness §8, Mode Ketat)
-
-"Sebelum" adalah kode commit `1422348`, dijalankan pada set harness yang sama.
-
-| Ukuran | Sebelum (560 ms) | Sesudah, 560 ms | Sesudah, 320 ms | Target |
-| --- | --- | --- | --- | --- |
-| Recall kata terlewat | 96% | 95% | 91% | ≥ 90% |
-| Recall kata tertukar | 96% | 96% | 93% | ≥ 90% |
-| Recall lompat ayat | 93% | 95% | 100% | — |
-| Alarm palsu Salah, semua kata benar | 5,7% | 3,2% | 3,0% | ≤ 5% |
-| — ayat natural dibaca benar | **11,6%** | 4,0% | 4,6% | ≤ 5% |
-| — natural + jeda napas (tanpa ulangan) | 15,4% | 4,8% | 6,6% | ≤ 5% |
-| — ulangan natural | 20,2% | 6,3% | 6,3% | ≤ 5% |
-| Alarm palsu Ragu | 11,6% | 5,6% | 4,6% | — |
-| **Bunyi akibat ulangan** (vs kontrol, 40 kasus natural) | **10/40** | 4/40 | 4/40 | 0 |
-| Latensi Salah p50 / p95 | 2319 / 4983 ms | 1883 / 4219 ms | **1659** / 4578 ms | ≤ 400 ms |
-| — kata terlewat p50 | 1567 ms | 1776 ms | 1395 ms | |
-| — kata tertukar p50 | 2539 ms | 1939 ms | 1873 ms | |
-| Akhir kata → kata terbuka p50 / p95 | 310 / 1383 ms | 318 / 1443 ms | **241** / 1370 ms | ≤ 150 ms |
-| Inferensi per tik (bench dingin, Note 9) | 129 ms / 560 | 111 ms / 560 (20%) | 158 ms / 320 (49%) | ≤ 60% |
-| Ukuran APK rilis | 274 MB | 248 MB (arm64 saja) | | |
-
-Latensi dihitung sebagai: kejadian, lalu menunggu tik selesai, lalu inferensi bench dingin. Di HP hangat, tambahkan
-waktu inferensi yang lebih lama (lihat "Chunk 320 ms").
-
-**Set harness:**
-- 326 kasus sintetis.
-- 40 ayat natural utuh.
-- 40 ulangan natural: audio ayat Qahtani/Husary dipotong di batas kata hasil forced alignment, dengan jeda napas
-  700 ms, lalu mengulang 2–6 kata.
-- 40 pasangan kontrolnya (`pause_nat`): audio dan jeda yang sama, tanpa ulangan.
-
-"Bunyi akibat ulangan" adalah kasus ulangan yang memutar suara pada kata yang **tidak** berbunyi di pasangan
-kontrolnya. Bunyi lain di kasus ulangan adalah alarm palsu umum.
-
-## 1. Ulangan tidak boleh memicu suara (target 0/40): 10 → 4, belum 0
-
-Yang dikerjakan (ADR 0007):
-- **Skor kata Salah = rata-rata token**, bukan token terburuk. Ini penyumbang terbesar, karena sebagian besar "bunyi
-  saat ulangan" ternyata alarm palsu pada bacaan bersambung.
-- **Petunjuk otomatis hanya saat mic sepi** (< −45 dBFS). Model kadang mengeluarkan blank untuk bagian yang diulang,
-  dan dulu itu dibaca sebagai macet sehingga petunjuk tingkat 2 berbunyi.
-- **Penahanan sesudah jeda napas** (≥ 1,1 s): Salah/terlewat untuk kata sesudah jeda dan suara lompatan posisi
-  menunggu 2 kata berikutnya terkonfirmasi, lalu dicek ulang. Efek terukurnya kecil (4/40 dengan maupun tanpa
-  penahanan). Ini saya laporkan apa adanya.
-
-Sisa 4 kasus adalah kesalahan jalur penyelaras: ulangan terlambat dikenali sehingga kata sesudahnya dianggap
-tertukar. Menurunkan penalti ulangan (2, 4) dan menaikkannya (9) tidak membantu. Langkah berikutnya yang
-masuk akal: membuat aturan dini dan pelepasan penahanan sadar bahwa pengguna sedang mengulang, lalu menguji dengan
-ulangan sungguhan dari mic.
-
-## 2. Mempercepat Salah: 2319 → 1883 ms (560) / 1659 ms (320), alarm palsu tetap ≤ 5%
-
-- **Salah dini di tengah kata:** kalau sejak kata terakhir yang terkonfirmasi terdengar ≥ 2 huruf yang bukan milik
-  3 kata berikutnya maupun 7 kata ke belakang, Salah dinyatakan tanpa menunggu kata sesudahnya. Latensi kata tertukar
-  turun dari 2539 ke 1939 ms. Batasannya: pengganti yang hurufnya mirip (mutasyabihat) tetap lewat jalur biasa.
-- **Ragu dipisah dari Salah:** Ragu memakai token terburuk dengan ambang −6 dan tidak pernah berbunyi. Salah memakai
-  rata-rata token dengan ambang −6.
-- **Perubahan perilaku:** harakat tertukar di Mode Ketat kini menjadi **Ragu** (oranye, tanpa suara), bukan Salah.
-  Penyebabnya, satu harakat hanya satu token, dan harakat keluaran model di HP tidak cukup andal untuk memutar
-  koreksi. Kalau pemilik produk ingin harakat tetap berbunyi, kita butuh data uji harakat sungguhan dulu.
-- **Pemeriksa tingkat 2 tidak dibuat.** Tidak ada model full-context, dan Note 9 tidak punya sisa CPU untuk
-  inferensi kedua (tik 320 ms sudah memakai ±67% di aplikasi).
-- Target ≤ 400 ms tetap jauh. Separuh latensi adalah durasi kata itu sendiri: Salah baru pasti setelah kata yang
-  keliru mulai terdengar cukup panjang.
-
-## 3. Chunk 320 ms: lolos di bench, dipakai dengan kalibrasi
-
-| Note 9, 4 thread, model int8 MatMul | p50 per tik | % tik |
+| Temuan Anda | Penyebab | Sekarang |
 | --- | --- | --- |
-| Bench file 160 ms, dingin | 77 ms | 48% |
-| Bench file 320 ms (2×160), dingin | 158 ms | 49% ✅ |
-| Bench file 560 ms, dingin | 111 ms | 20% |
-| Mic live 90 s, langkah 160 ms, BenchActivity | 92 ms (p95 104, maks 155), tanpa tumpukan | 58% |
-| **Aplikasi, 90 s, tik 320 ms:** inferensi per langkah 160 | 102 ms (p95 143) | |
-| **Aplikasi, 90 s, tik 320 ms:** capture → keputusan | **215 ms (p95 252)** | 67% |
-| Pagi tadi, aplikasi, HP hangat (1,26 GHz), tik 560 | 250–270 ms | 48% |
+| Jeda menumpuk, tanda tertinggal 2 ayat | (1) Antrean audio tanpa batas: tik 320 ms makan ±67% waktu saat HP dingin, dan > 100% saat HP hangat. (2) **Penyelaras terkunci** di state "sebelum kata pertama" dan bisa macet puluhan detik. (3) Ejaan token model berbeda dari teks Utsmani, sehingga jalur tersendat di tengah kata. | Pipeline tidak pernah tertinggal (lag maks 472 ms di HP panas). Penanda > 1 s di belakang bacaan pada 4,7% langkah (sebelumnya 10%), p95 0,88 s, tetapi maks masih 9,5 s di beberapa kata. |
+| Kadang terasa ada jeda | Sama dengan di atas, ditambah tik 320 ms | Langkah 160 ms saat HP dingin: kata terbuka p50 ±90 ms (harness) |
+| Lupa di akhir ayat → diam | Posisi untuk logika diam tertinggal satu kata di akhir ayat, dan petunjuk sengaja tidak diberikan di akhir ayat | Petunjuk ala guru (4 s / +2 s / +3 s) terverifikasi di HP; ayat terakhir → Ringkasan |
 
-Angka hari ini lebih cepat daripada ADR 0005 (104/210 ms) karena Battery Saver mati dan HP dingin.
+Log sesi Anda tidak bisa saya baca, karena APK yang Anda pakai belum punya log. Diagnosis di atas berasal dari
+memutar ulang bacaan Qahtani 4,6 menit (An-Naba 1–40) **secara real time lewat jalur aplikasi yang sama** di Note 9
+(`--es feed`), dan dari harness offline yang kini berisi sesi panjang.
 
-**Risiko:** saat HP hangat, inferensi ±2× lebih lambat. Tik 320 ms (±204 ms di aplikasi saat dingin) bisa menjadi
-±430 ms, lebih lama dari tiknya, dan antrean audio akan terus menumpuk. Karena itu aplikasi **mengukur langkah
-160 ms saat pemanasan model**. Kalau p50 ≤ 96 ms (60% dari 160), tik 320 ms dipakai; kalau tidak, 560 ms. Pengukuran
-terakhir: 76 ms → 320 ms. Overlay debug dan Pengaturan menampilkan tik yang terpilih.
+## A. Jeda tidak boleh menumpuk
 
-Yang belum tertangani: HP yang memanas **di tengah** sesi panjang tetap memakai 320 ms. Uji 12 di bawah memeriksa
-hal ini.
+**Pipeline (ADR 0008).**
+- Mic dibaca per 80 ms. `Pacer` memilih langkah inferensi 160, 560, atau 1120 ms per panggilan:
+  - langkah terkecil yang muat pada kecepatan HP saat ini;
+  - langkah terbesar kalau ada antrean;
+  - naik ukuran setelah tertinggal 3 langkah, turun lagi kalau sudah aman.
+- Mengganti ukuran langkah di tengah stream aman: kesalahan token 50,3% campuran vs 49,7%/51,4% murni.
+- Unit test `PacingTest` mensimulasikan HP yang memanas 2,2× selama 140 s: lag maks < 1 s, lalu kembali ke 160 ms.
 
-## 4. APK lebih kecil: 274 → 248 MB
+**Log sesi** (build debug, tanpa audio): satu baris JSON per langkah (lag, antrean, langkah, biaya, dBFS, noise floor,
+penanda) dan per event. Lokasinya `/sdcard/Android/data/app.lisan.debug/files/sessions/`, 10 file terbaru disimpan,
+dan file ditulis berkala sehingga tetap ada walau aplikasi ditutup paksa.
 
-Rilis sekarang hanya arm64-v8a (HP 32-bit tidak didukung). Sisa ukuran terbesar adalah model (166 MB). Opsi
-berikutnya, belum dicoba: menyimpan bobot Conv sebagai int8 dengan `DequantizeLinear` yang di-fold ke fp32 saat
-model dimuat. File model bisa turun ke ±125 MB, tetapi perlu diverifikasi bahwa ORT benar-benar mem-fold-nya dan
-kecepatannya tidak turun.
+```sh
+adb pull /sdcard/Android/data/app.lisan.debug/files/sessions .cache/sessions
+tools/.venv/Scripts/python tools/session_log.py .cache/sessions/<file>.jsonl
+```
 
-## Angka terukur lain (Note 9)
+**Penyelaras (ADR 0009).**
+- State START tidak lagi bertahan sepanjang sesi.
+- Sinkron ulang diam-diam kalau tersesat.
+- Token yang tidak dikeluarkan model boleh dilewati dengan penalti.
+- Ejaan kedua per kata dari model.
+- Lompatan dinilai dari posisi baca sekarang.
+- `AyahSpotter` mencari awal ayat dengan log-prob penuh.
 
-| Metrik | Hasil |
-| --- | --- |
-| Play → sampel koreksi pertama keluar | p50 16,8 ms, p95 23,6 ms |
-| UI selama sesi (gfxinfo, 90 s, tik 320) | frame p50 12 ms, p90 23 ms, p99 40 ms, janky 32,7%: **60 fps belum tercapai** |
-| Penyelaras per tik | p50 0,4–5 ms |
-| Capture → read `AudioRecord` | 0,3–0,8 ms |
-| Memori (PSS) | ±52 MB saat start, 65–85 MB di akhir bench mic |
+**Hasil di Note 9** (feed An-Naba 4,6 menit, koreksi suara Mati, Mode Hafalan Ketat):
 
-Kondisi yang membuat inferensi 8–25× lebih lambat: **Battery Saver aktif**, atau **layar mati/terkunci**.
+| | Sesi 1 (kode awal hari ini) | Sesi 2 | Sesi 3 (kode akhir) | Target |
+| --- | --- | --- | --- | --- |
+| Suhu baterai di akhir | 38,5 °C | 39,5 °C | 40,5 °C (perlambatan ×3,2) | |
+| Langkah yang dipakai | 160 ms | 160 → 560 ms otomatis | 160 → 560 ms otomatis | |
+| Lag pipeline p50 / p95 / maks | 116 / 157 / – ms | 120 / 256 / 349 ms | 245 / 359 / 472 ms | |
+| Antrean maks | 80 ms | 320 ms | 400 ms | tidak menumpuk ✅ |
+| Penanda > 1 s di belakang bacaan | belum diukur | 10% langkah, maks 11,5 s | **4,7% langkah, p95 0,88 s, maks 9,5 s** | tidak pernah > ±1 s ❌ |
+| Lompatan posisi palsu | 10 | 0 | 0 | 0 ✅ |
+| Salah palsu (173 kata dibaca benar) | 27 | 17 | 18 | |
+| Akhir rentang → Ringkasan otomatis | tidak | ya | ya | ✅ |
 
-## Target §6 vs hasil (tik 320 ms)
+Penanda yang masih tertinggal terjadi di kata-kata tertentu yang ejaan modelnya tidak cocok dengan dua ejaan yang
+dikenal (misalnya 78:22#2, 78:40#6, 78:3#1). Di sana jalur tersendat 1–4,5 s.
 
-| Metrik §6 | Target | Hasil | |
-| --- | --- | --- | --- |
-| Akhir kata → kata terbuka | ≤ 150 ms p50 | 241 ms | ❌ |
-| Awal penyimpangan → Ragu | ≤ 200 ms p50 | ±1,5 s (sampel sedikit; Ragu jarang mendahului Salah) | ❌ |
-| Salah → suara koreksi terdengar | ≤ 40 ms p50 | 16,8 ms | ✅ |
-| Awal penyimpangan → suara koreksi | ≤ 400 ms p50 | 1659 ms | ❌ |
-| UI 60 fps | 60 fps | janky 32,7% | ❌ |
+**Pencari posisi ≤ 1 s: belum tercapai.** Pemulihan sesudah lompat ayat di harness: p50 ±2,0 s, p95 3,5–4,4 s audio.
+Recall lompat ayat turun ke 80–84% (sebelumnya 89–97%), karena state START dulu ikut "menemukan" posisi awal.
+Batas bawah dengan model ini ±1,2 s: token pertama baru keluar ±0,5 s setelah kata dimulai.
+
+## B. Lupa di akhir ayat
+
+- **Noise floor adaptif:** minimum level 6,4 s terakhir, dihaluskan. Suara = > floor + 10 dB. Diuji di
+  `PacingTest`.
+- **Di akhir ayat:**
+  - diam ≥ 4 s → huruf awal ayat berikutnya;
+  - +2 s → suara qari 2–3 kata awalnya;
+  - +3 s → ayat ditampilkan.
+- **Ayat terakhir rentang** + diam 1,5 s → langsung ke Ringkasan.
+- **Ambang** diatur di Pengaturan → "Petunjuk saat diam": tengah ayat 2–8 s, akhir ayat 3–10 s.
+- **Di tengah ayat** tetap 3/6/9 s, tetapi kini memakai noise floor.
+- **Terverifikasi di HP:** feed An-Naba 1–5 lalu diam → huruf "أ", lalu ayat 6 tampil. Suara petunjuk 2 tidak bisa
+  saya dengar dari jarak jauh; jadwalnya teruji di unit test (`ayahEndWaitsThenHintsLikeATeacher`).
+- **Bug yang diperbaiki:** di akhir ayat, posisi untuk logika diam tertinggal satu kata, sehingga koreksi "Di akhir
+  ayat" baru keluar ketika ayat berikutnya mulai dibaca.
+
+## C. Mode Baca
+
+- Pilihan Hafalan/Baca ada di sheet Pilih rentang dan di baris atas layar Murojaah (bisa diganti di tengah sesi).
+- Di Mode Baca:
+  - semua kata terlihat; yang belum dibaca sedikit lebih redup;
+  - penanda posisi, Ragu/Salah, koreksi suara, ulangan, dan lompat sama dengan Hafalan;
+  - petunjuk dan tombolnya hilang;
+  - nomor ayat tampil.
+- Ringkasan sama. Terverifikasi di HP (screenshot). Selisih desain dicatat di `design/DESIGN_GAPS.md`.
+
+## Harness offline (§8), kode akhir
+
+Isi harness: 326 kasus sintetis, 40 ayat natural, 40 ulangan natural + 40 kontrol, dan 2 sesi panjang (An-Naba utuh,
+Qahtani + Husary).
+
+| Langkah 160 ms | Ketat | Lancar |
+| --- | --- | --- |
+| Recall terlewat / tertukar / lompat | 95 / 91 / 80% | 96 / 88 / 84% |
+| Alarm palsu Salah: semua / ayat natural / sesi panjang | 2,7 / 1,7 / **12,4%** | 2,0 / 1,7 / **6,6%** |
+| Alarm palsu Ragu | 5,4% | 3,4% |
+| Bunyi akibat ulangan (vs kontrol) | 5/40 | 3/40 |
+| Latensi Salah p50 / p95 | 1,3 / 4,2 s | 1,3 / 4,0 s |
+| Akhir kata → terbuka p50 / p95 | 86 / 945 ms | 82 / 924 ms |
+| Lompat → posisi ketemu (audio) p50 / p95 | 2,1 / 4,4 s | 2,1 / 5,0 s |
+
+Angka-angka ini menggantikan laporan pagi: alarm palsu yang dulu tampak rendah sebagian tersembunyi oleh bug START.
 
 ## Yang belum atau tidak pasti
 
-- Bacaan sungguhan ke mic HP dan uji loopback belum diuji. Gating suara koreksi teruji di unit test.
-- Ambang level mic −45 dBFS belum diuji di ruangan sungguhan. Ruang uji tadi siang berada di −56 dBFS, jadi ruangan
-  yang lebih bising bisa membuat petunjuk otomatis tidak pernah muncul.
-- Lisensi redistribusi audio per kata belum dikonfirmasi (ADR 0004). Model CC BY-NC 4.0.
-- iOS belum pernah dikompilasi.
+- **Alarm palsu sesi panjang masih tinggi**, Ketat 12% dan Lancar 7% per kata (di HP ±10%).
+  - Penyebab utamanya ejaan model yang berbeda-beda per qari dan konteks.
+  - Perbaikan tuntasnya penyelarasan tingkat huruf, atau fine-tuning model ke ejaan Utsmani.
+  - **Saran:** jadikan Lancar sebagai mode default sampai itu selesai (belum saya ubah).
+- **Harakat tertukar tidak terdeteksi andal**, termasuk di Mode Ketat (ADR 0009).
+- Ambang noise floor +10 dB belum diuji di ruangan sungguhan.
+- Lisensi audio per kata belum dikonfirmasi. iOS belum dikompilasi. UI belum 60 fps.
 
 ## Catatan lingkungan
 
-- **Keystore rilis:** `%USERPROFILE%\.lisan\lisan-release.jks` + `%USERPROFILE%\.lisan\signing.properties`. **Backup.**
-- Unit test Gradle harus dijalankan dari `subst L:` (apostrof di path). Ketika mengulang harness tanpa mengubah kode,
-  pakai `--rerun`, karena hasil test diambil dari build cache.
-- Membuat ulang harness: `tools/make_harness.py` lalu `tools/make_harness.py natural`. Untuk set 320 ms, set
-  `LISAN_CHUNK_MS=320`.
+- **Keystore rilis:** `%USERPROFILE%\.lisan\lisan-release.jks` + `signing.properties` di folder yang sama. **Backup.**
+- **Unit test Gradle** dijalankan dari `subst L:` (karena apostrof di path). Harness diulang dengan `--rerun`.
+- **Membuat aset dan harness:**
+  1. `fetch_model.py`, lalu `fetch_juz30.py`, lalu `observe_tokens.py`.
+  2. `make_harness.py`, lalu `make_harness.py natural` dan `make_harness.py long`.
+  3. Set 160 ms dibuat dengan `LISAN_CHUNK_MS=160`.
+- **Feed debug (uji tanpa mic):** push file float32 16 kHz ke folder aplikasi, lalu
+  `adb shell am start -n app.lisan.debug/app.lisan.android.MainActivity --es feed /sdcard/Android/data/app.lisan.debug/files/<file>.f32`.
+- Model fp32 (459 MB) dan `feed.f32` masih ada di folder aplikasi debug di HP (untuk uji). Hapus dengan
+  `adb shell rm /sdcard/Android/data/app.lisan.debug/files/fp32.onnx`.
+- Battery Saver di Note 9 masih mati. `svc power stayon` sudah dikembalikan.
 - Junction `D:\lisan-ws` masih ada; hapus dengan `rmdir D:\lisan-ws`.
-- Di Note 9 Battery Saver masih mati; `svc power stayon` sudah dikembalikan. Klip bench sudah di-push ulang ke folder aplikasi debug. Mode default
-  aplikasi debug sempat berubah ke Lancar karena ketukan otomatis yang meleset, dan sudah saya kembalikan ke Ketat.
 
 ## Daftar uji dengan membaca sungguhan (Note 9)
 
-Siapkan: Battery Saver mati, layar tetap menyala, speaker HP. Overlay debug: ketuk judul Pengaturan 5 kali. Catat
-"chunk" di overlay (320 atau 560).
+Siapkan: Battery Saver mati, layar menyala, speaker HP. Nyalakan overlay debug (ketuk judul Pengaturan 5×). Setelah
+uji, tarik log sesi (perintah di atas) dan kirimkan ke saya bersama hasil centangnya.
 
-1. [ ] **Bacaan lancar.** An-Naba 1–10 dibaca benar. Kata terbuka berurutan dari kanan, tanpa merah, tanpa suara.
-2. [ ] **Kata terlewat.** 78:9 tanpa "نَوْمَكُمْ". Kata itu terlewat, suara qari diputar, mic "Dijeda sebentar".
-3. [ ] **Kata tertukar.** Ganti satu kata di 78:14 dengan kata yang jauh berbeda. Salah dan suara koreksi seharusnya
-       muncul sebelum Anda selesai mengucapkan kata berikutnya.
-4. [ ] **Loopback.** Diam saat koreksi berbunyi. Kata berikutnya tidak boleh ikut terbuka.
-5. [ ] **Barge-in.** Lanjut membaca saat koreksi berbunyi. Suara berhenti halus.
-6. [ ] **Ulangan.** Jeda napas di tengah ayat, lalu ulang 2–4 kata. Tidak boleh ada suara. Catat berapa kali dari
-       10 percobaan.
-7. [ ] **Koreksi diri** dalam ±1,5 s tercatat "dikoreksi sendiri".
-8. [ ] **Petunjuk.** Diam di tengah ayat. Petunjuk otomatis muncul setelah ±3 s, **hanya kalau ruangan cukup sepi**.
-       Catat dBFS di overlay saat diam.
-9. [ ] **Lompat** dari ayat 3 ke ayat 20: penanda pindah tanpa deretan tanda salah.
-10. [ ] **Harakat.** Ubah satu harakat. Di Ketat seharusnya **oranye (Ragu), tanpa suara**. Di Lancar tidak ditandai.
-11. [ ] **Ringkasan.** "Bacaanmu" dan "Yang benar" berbunyi.
-12. [ ] **Sesi panjang.** Satu halaman penuh (±5 menit). `capture→decision p95` di overlay harus tetap < nilai chunk.
-        Kalau melewatinya, HP tertinggal dan tik 320 ms tidak aman tanpa fallback di tengah sesi.
+**A. Jeda**
+1. [ ] **Sesi panjang.** Baca satu surat penuh (±5 menit) dengan HP yang sudah hangat. Penanda tidak boleh tertinggal
+       lebih dari ±1 detik. Overlay: `antrean p95` < 600 ms; "langkah" boleh naik ke 560 saat panas.
+2. [ ] **Lompat.** Dari ayat 3 langsung ke ayat 20. Catat berapa detik sampai penanda pindah.
+3. [ ] **Ulangan.** Jeda napas lalu ulang 2–4 kata, 10 kali. Catat berapa kali ada suara koreksi.
+
+**B. Lupa di akhir ayat**
+
+4. [ ] Diam di akhir ayat: ±4 s huruf awal ayat berikutnya, ±6 s suara qari 2–3 kata awalnya, ±9 s ayatnya tampil.
+       Jeda napas biasa (1–2 s) tidak memicu apa pun.
+5. [ ] Diam di tengah ayat: petunjuk setelah ±3 s, **juga di ruangan yang agak bising** (kipas/AC). Catat "derau" di
+       overlay.
+6. [ ] Ubah ambang di Pengaturan → "Petunjuk saat diam" dan pastikan waktunya ikut berubah.
+7. [ ] Selesaikan ayat terakhir rentang lalu diam: Ringkasan muncul sendiri, tanpa petunjuk.
+
+**C. Mode Baca**
+
+8. [ ] Pilih "Baca" di Pilih rentang: semua kata terlihat, penanda mengikuti bacaan, tombol Petunjuk tidak ada.
+9. [ ] Ganti Hafalan ↔ Baca di tengah sesi (baris atas): kata yang belum dibaca tersembunyi/terlihat lagi tanpa
+       mengganggu penyimakan.
+10. [ ] Di Mode Baca, lewati satu kata: tetap ditandai terlewat (dan berbunyi kalau koreksi suara Langsung).
+
+**Dari daftar sebelumnya (masih berlaku)**
+
+11. [ ] Kata terlewat dan kata tertukar ditandai, dan suara qari diputar dengan koreksi Langsung.
+12. [ ] Loopback: diam saat koreksi berbunyi. Kata berikutnya tidak boleh terbuka.
+13. [ ] Barge-in: lanjut membaca saat koreksi berbunyi. Suara berhenti halus.
+14. [ ] Ringkasan: "Bacaanmu" dan "Yang benar" berbunyi.
+15. [ ] Bandingkan Ketat vs Lancar pada bacaan yang benar: hitung tanda merah per halaman.
