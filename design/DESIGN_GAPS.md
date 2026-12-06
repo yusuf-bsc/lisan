@@ -21,3 +21,24 @@ Hal yang belum didesain atau sengaja dibuat berbeda di aplikasi native M1 (Compo
 - **Nomor halaman** memakai font KFGQPC HAFS, bukan Noto Naskh Arabic.
 - **"Nada pelan saat salah"** (Pengaturan → Murojaah) belum diimplementasikan. Yang ada baru "Getar saat salah".
 - **Mode membaca (ayat terlihat) dan peta kelemahan** belum ada, karena tidak termasuk M1.
+
+## Mode Baca (M1, 2026-12-06)
+
+Mode Baca belum didesain. Dibuat dari komponen dan token yang sudah ada:
+
+- **Pilihan Hafalan/Baca** di sheet Pilih rentang memakai komponen segmented yang sama dengan Pengaturan, tepat di
+  atas tombol mulai. Pilihan terakhir disimpan.
+- **Toggle di layar Murojaah:** segmented kecil (tinggi 32 dp, teks 12 sp) di tengah baris atas, di antara
+  "Juz 30 · Hizb" dan nama surat. Tinggi baris atas naik dari 36 ke 40 dp.
+- **Kata yang belum dibaca** tampil dengan warna `text2` (sedikit lebih redup); kata yang sudah dibaca memakai `text`.
+  Penanda posisi, Ragu, Salah, terlewat, dan koreksi suara tampil sama seperti mode Hafalan.
+- **Tombol Petunjuk** disembunyikan di Mode Baca. Tempatnya diganti ruang kosong selebar tombol supaya mic tetap di
+  tengah.
+- **Nomor ayat** selalu tampil di Mode Baca, walaupun "Sembunyikan nomor ayat" aktif, karena pengaturan itu untuk
+  hafalan.
+
+## Petunjuk saat diam
+
+- Pengaturan → grup baru "Petunjuk saat diam (mode Hafalan)" dengan dua slider: di tengah ayat (2–8 s, default 3 s) dan
+  di akhir ayat (3–10 s, default 4 s, lalu +2 s dan +3 s). Komponen slider sama dengan volume.
+- Setelah ayat terakhir rentang dibaca dan diam 1,5 s, aplikasi langsung pindah ke Ringkasan tanpa petunjuk.
