@@ -7,8 +7,36 @@ Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F,
 Keputusan pemilik: langkah minimal **560 ms** di semua HP. Warm-up hanya mengukur 560/1120 ms; label Pengaturan
 "560–1120 ms".
 
-Belum diukur di HP: Note 9 masih `unauthorized` di adb (prompt izin USB debugging belum diterima). Semua angka di bawah
-berasal dari harness offline, langkah 560 ms, output model asli (Qahtani/Husary).
+Pilihan "Kecepatan koreksi suara: Cepat" sudah dihapus (keputusan pemilik): yang berlaku hanya Hati-hati.
+
+**Note 9 (2026-12-07 siang).** HP dipanaskan dengan benchmark (37,5 °C, status termal 0), langkah 560 ms, koreksi
+Langsung, Hafalan. Rekamannya Qahtani An-Naba 1–40.
+
+| | Bersih, Lancar | Berisi kesalahan, Lancar | Berisi kesalahan, Ketat | Note 9 putaran lalu |
+| --- | --- | --- | --- | --- |
+| Kata selesai → tampil, p50 / p95 | **27 / 548 ms** | 119 / 861 ms | 97 / 908 ms | 461 / 735 · 489 / 1413 ms |
+| Kata benar dibuka lebih dulu / ditarik kembali | 137 dari 173 / 0 | 106 dari 155 / 0 | 106 / 0 | – |
+| Kata salah yang sempat dibuka | – | 3, semua ditarik | 3, semua ditarik | – |
+| Salah palsu | 1/173 (عَمَّ) | 3/155 = 1,9% | 3/155 = 1,9% | 0 · 1,3% |
+| Suara palsu | 0 | 0% | 0% | 0% |
+| Ragu di kata benar | 0 | 5 | 9 (Ragu Ketat −4) | – |
+| Catatan makhraj | – | – | 0 | – |
+| Recall tanda / suara | – | 16/18, 11/18 | 16/18, 11/18 | 15/18, 11/18 |
+| Penanda tertinggal > 1 s | 0% | 8% | 8% | 0 · 7% |
+| Lag pipeline p50 / p95 | 260 / 310 ms | 298 / 420 ms | 299 / 444 ms | 257 / 392 · 288 / 428 |
+
+**Awal kesalahan → suara di HP:** p50 2,97 s, p95 7,1 s (n=11). Harness: 1,59 s. Rinciannya:
+
+| Kesalahan | n | p50 |
+| --- | --- | --- |
+| Tidak tepat sesudah jeda napas | 5 | **1,78 s**: harness 1,59 s ditambah pipa HP panas (0,66 vs 0,45 s) |
+| Tepat sesudah jeda napas (kata ke-2 ayat, dsb.) | 6 | **6,3–9,4 s** |
+
+Kelompok kedua tertahan oleh aturan §5.5: tanda sesudah jeda napas ditahan sampai bacaan kembali di jalur (2 kata
+benar, atau 3,2 s bicara), supaya waqaf lalu ibtida' tidak memicu koreksi. Inilah bagian "menunggu bukti" yang dominan
+di HP. Ambang suara tetap 0.
+
+Sebelum HP tersedia, angka di bawah ini dari harness offline, langkah 560 ms, output model asli (Qahtani/Husary).
 
 **1. Lupa awal ayat berikutnya (ADR 0012).** Petunjuk akhir ayat kini juga muncul saat pembaca mengulang kata-kata
 akhir ayat ≥ 2 kali, atau bicara/bergumam ≥ 3 s tanpa satu kata pun terbaca bersih. Sebelumnya petunjuk hanya muncul
@@ -36,7 +64,7 @@ bisa menyusul, sehingga penanda pindah begitu hurufnya terdengar.
 | Kata salah yang sempat dibuka | – | 12, semua ditarik kembali |
 | Salah palsu | 2,0% | 2,0% |
 
-| Kecepatan koreksi suara (Lancar) | Hati-hati (default) | Cepat (mengikuti tanda merah) |
+| Kecepatan koreksi suara (Lancar, harness; "Cepat" lalu dihapus) | Hati-hati | Cepat |
 | --- | --- | --- |
 | Suara palsu per kata benar | 0,98% | 2,24% |
 | Recall suara terlewat / tertukar | 55/60, 43/60 | 59/60, 57/60 |
