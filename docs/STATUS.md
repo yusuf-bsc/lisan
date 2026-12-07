@@ -36,6 +36,23 @@ Kelompok kedua tertahan oleh aturan §5.5: tanda sesudah jeda napas ditahan samp
 benar, atau 3,2 s bicara), supaya waqaf lalu ibtida' tidak memicu koreksi. Inilah bagian "menunggu bukti" yang dominan
 di HP. Ambang suara tetap 0.
 
+**5. Catatan tajwid per ayat (ADR 0015).** tajweed-v2 (Apache-2.0, 23 MB) berjalan di latar sesudah tiap ayat
+diputuskan. Hasilnya muncul di Ringkasan sebagai "Catatan tajwid (otomatis, bisa keliru)", tanpa suara dan tanpa tanda
+merah. Yang dicek: mad wajib/lazim, ghunnah, ikhfa/iqlab, qalqalah, dan ta marbutah saat waqaf.
+
+| Rekaman benar (Qahtani + Husary An-Naba) | PC | Note 9 (Qahtani, sesi sungguhan) |
+| --- | --- | --- |
+| Catatan palsu | 2 dari 86 aturan, 80 ayat | **0**, 22 ayat (sebelum jendela audio dibetulkan: 4) |
+| Waktu per ayat, p50 / p95 / maks | 154 ms | **605 / 1184 / 2510 ms** (±10% panjang ayat) |
+| Ayat dilewati karena HP panas | – | 5 dari 27 |
+| Dampak ke penyimak | – | penanda tertinggal > 1 s tetap 0; lag p95 411 ms (sebelumnya 310) |
+
+Recall pada kesalahan tajwid sungguhan belum diukur, karena belum ada rekaman pembaca yang keliru tajwidnya.
+
+**4. Waqaf.** Sumber data (api.quran.com `text_uthmani`) memuat semua tanda waqaf. Juz 1 berisi ۖ 70, ۗ 30, ۚ 48, ۛ 2,
+ۙ 2 (mis. 2:25), dan ۘ 2 (mis. 2:26). Juz 30 memang hanya berisi ۖ (8), ۚ (10), dan ۜ saktah (1), tanpa لا dan مـ.
+Butir 4 dikerjakan memakai data juz 1–10 dari butir 6.
+
 Sebelum HP tersedia, angka di bawah ini dari harness offline, langkah 560 ms, output model asli (Qahtani/Husary).
 
 **1. Lupa awal ayat berikutnya (ADR 0012).** Petunjuk akhir ayat kini juga muncul saat pembaca mengulang kata-kata
