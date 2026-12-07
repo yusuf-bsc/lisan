@@ -2,6 +2,7 @@ package app.lisan
 
 import app.lisan.align.AlignConfig
 import app.lisan.align.Skeleton
+import app.lisan.data.Logat
 import app.lisan.data.Mushaf
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.session.CorrectionMode
@@ -58,6 +59,7 @@ class HarnessTest {
         val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
+        var makhrajOk = 0 // Ketat makhraj notes on words read correctly (native reciters: all false)
         var openOk = 0; var retractOk = 0; var openErr = 0; var retractErr = 0 // optimistic reveal: correct / wrong words
         val latSound = ArrayList<Long>()
         // error start -> sound, in parts: model writes a letter of what is said instead, aligner marks, sound threshold,
@@ -77,6 +79,7 @@ class HarnessTest {
             append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
+            if (makhrajOk > 0) append(" | CATATAN MAKHRAJ di kata benar ${"%.1f".format(100.0 * makhrajOk / maxOf(1, okWords))}%")
             append(" | BUKA OPTIMIS kata benar dibuka $openOk, ditarik ${"%.1f".format(100.0 * retractOk / maxOf(1, openOk))}% · kata salah dibuka $openErr, ditarik $retractErr")
             append(" | SUARA kesalahan→bunyi p50 ${p(latSound, .5)} p95 ${p(latSound, .95)} ms (n=${latSound.size}); uraian p50: model ${p(bd[0], .5)} + penyelaras ${p(bd[1], .5)} + ambang ${p(bd[2], .5)} + potongan/inferensi ${p(bd[3], .5)} ms")
             for ((k, v) in latErrBy) append(" · salah[$k] p50 ${p(v, .5)} p95 ${p(v, .95)}")
@@ -133,6 +136,7 @@ class HarnessTest {
                 if (mushaf.words[w].id in opened) { res.openOk++; if (mushaf.words[w].id in retracted) res.retractOk++ }
                 if (kind == "long") { res.longOk += w; if (mushaf.words[w].id in flaggedErr) res.longFalse += w }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
+                if (w in s.notes) res.makhrajOk++
             }
             // §6 word end -> word revealed, on synthetic correct readings (natural clips have no word timings)
             if (kind == "correct") for ((i, w) in seq.withIndex()) {
@@ -224,15 +228,16 @@ class HarnessTest {
         if (!cf.exists() || !modelDir.exists()) { println("skip: run tools/make_harness.py first"); return }
         debug.clear()
         val mushaf = Mushaf(File("src/commonMain/composeResources/files/juz30.json").readText())
+        val logat = Logat(File("src/commonMain/composeResources/files/logat.json").readText()).also { Skeleton.close = it.pairs }
+        fun cfg(strict: Boolean, fast: Boolean = false) = (if (strict) logat.ketat else logat.lancar).let { t ->
+            SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, fastSound = fast, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah) }
         val vocab = Json.parseToJsonElement(File(modelDir, "quran_ctc_tokens.json").readText()).jsonObject["tokens"]!!
             .jsonArray.map { it.jsonPrimitive.content }.take(1024)
         val cases = Json.parseToJsonElement(cf.readText()).jsonArray.map { it.jsonObject }
         val out = StringBuilder()
         val results = ArrayList<Result>()
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
-        val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
-            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar",
-            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, fastSound = true) to "lancar-cepat") else buildList {
+        val configs = if (!grid) listOf(cfg(true) to "ketat", cfg(false) to "lancar", cfg(false, fast = true) to "lancar-cepat") else buildList {
             for (jw in listOf(0, 1, 2)) for (jl in listOf(3, 5)) {
                 add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpWords = jw, jumpLetters = jl) to "kata=$jw huruf=$jl")
             }

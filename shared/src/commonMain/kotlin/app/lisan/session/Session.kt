@@ -17,11 +17,12 @@ class SessionConfig(
     val correction: CorrectionMode = CorrectionMode.LANGSUNG,
     val volume: Float = 0.8f,
     // letter goodness = log p token − log p best (0 is clean). Salah uses the mean over the word's letters
-    // (Aligner.Seg.score), Ragu the worst token run (never plays a sound). Ketat ("makhraj & huruf") is stricter on
-    // letters than Lancar; harakat decide nothing in either. Tuned by HarnessTest (§8, docs/ADR/0010).
-    val okScore: Float = if (strict) -0.75f else -1.25f,
+    // (Aligner.Seg.score), Ragu the worst token run (never plays a sound). Both modes match letters close in makhraj
+    // as one (Lancar: the Indonesian/South-East Asian accent is fine); Ketat notes them as Ragu with the letter, and
+    // its Ragu is stricter. Harakat decide nothing. The app takes these from files/logat.json (docs/ADR/0014).
+    val okScore: Float = -1.25f,
     val suspectScore: Float = if (strict) -4f else -6f,
-    val errorScore: Float = if (strict) -1.5f else -2.5f,
+    val errorScore: Float = -2.5f,
     val confirmDelayFrames: Int = 2,
     val openLetters: Int = 2,      // optimistic reveal: a word is shown once this many of its first letters fit cleanly
     val openScore: Float = -0.5f,  // ... (mean letter goodness; one letter passed is below it), taken back if wrong after all
@@ -46,7 +47,7 @@ class SessionConfig(
     val soundForeign: Int = 2,     // foreign letters for an early Salah
     val soundSubst: Boolean = true, // the expected word not matched at all (filler path)
     val soundSkip: Boolean = true,  // a skipped word
-    val align: AlignConfig = AlignConfig(lenient = !strict),
+    val align: AlignConfig = AlignConfig(lenient = true),
 )
 
 class ErrorRecord(val word: Int, val kind: String, val heard: String?, val startMs: Long, val endMs: Long) {
@@ -67,6 +68,7 @@ data class SessionUi(
     val toast: String?,
     val repeating: Boolean,
     val finished: Boolean = false, // last word of the range read, then silence: show the summary
+    val notes: Map<Int, String> = emptyMap(), // Ketat: makhraj letters per word (Ragu, no sound)
 )
 
 /**
@@ -105,6 +107,7 @@ class Session(
     private val heard = HashMap<Int, String>()
     private val errorKind = HashMap<Int, ErrorKind>()
     val errors = ArrayList<ErrorRecord>()
+    val notes = LinkedHashMap<Int, String>() // Ketat: word -> letters said with an imperfect makhraj (no sound)
     val hintsUsed = HashSet<Int>()
     val selfCorrected = HashSet<Int>()
     private val confirmed = HashSet<Int>()
@@ -378,7 +381,9 @@ class Session(
                 overlapped && seg.score < cfg.okScore -> if (!reRead) confirmGood(w, tMs)
                 seg.score >= cfg.okScore -> {
                     confirmGood(w, tMs)
-                    if (!reRead && seg.worst < cfg.suspectScore && states[w] == WordState.REVEALED) { // Ragu: a doubtful token
+                    val slips = if (cfg.strict && !reRead && !overlapped) makhrajSlips(w, heardTxt) else ""
+                    if (slips.isNotEmpty()) notes[w] = slips
+                    if (!reRead && (seg.worst < cfg.suspectScore || slips.isNotEmpty()) && states[w] == WordState.REVEALED) { // Ragu
                         states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.worst, tMs))
                     }
                 }
@@ -395,6 +400,26 @@ class Session(
             Aligner.Kind.SKIP -> if (!reRead && !overlapped) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)
             else -> {}
         }
+    }
+
+    /**
+     * Ketat: letters of [w] the model heard as their makhraj partner (logat.json pairs), e.g. ق said as ك. Heard and
+     * expected letters are aligned where they match up to the pairs (longest common subsequence).
+     */
+    private fun makhrajSlips(w: Int, heardTxt: String): String {
+        val e = words[w].letters; val h = Skeleton.of(heardTxt)
+        if (h == e) return ""
+        fun same(i: Int, j: Int) = Skeleton.lenient(e[i]) == Skeleton.lenient(h[j])
+        val d = Array(e.length + 1) { IntArray(h.length + 1) }
+        for (i in e.length - 1 downTo 0) for (j in h.length - 1 downTo 0)
+            d[i][j] = if (same(i, j)) d[i + 1][j + 1] + 1 else maxOf(d[i + 1][j], d[i][j + 1])
+        val out = StringBuilder(); var i = 0; var j = 0
+        while (i < e.length && j < h.length) when {
+            same(i, j) && d[i][j] == d[i + 1][j + 1] + 1 -> { if (e[i] != h[j] && e[i] !in out) out.append(e[i]); i++; j++ }
+            d[i + 1][j] >= d[i][j + 1] -> i++
+            else -> j++
+        }
+        return out.toString()
     }
 
     // [sound]: the mark is red either way; the voice correction plays only when the evidence is strong (far stricter
@@ -597,7 +622,7 @@ class Session(
     private fun showToast(t: String) { toast = t; toastUntil = nowNs() + 2_500_000_000L }
 
     private fun ui() = SessionUi(
-        states.toList(), HashMap(hintLevel), HashMap(heard), HashMap(errorKind), marker,
+        states.toList(), HashMap(hintLevel), HashMap(heard), HashMap(errorKind), marker, notes = HashMap(notes),
         gated = correctingWord >= 0 || nowNs() < gateEndNs, correctingWord = correctingWord, banner = banner,
         toast = toast, repeating = repeating, finished = finished,
     )

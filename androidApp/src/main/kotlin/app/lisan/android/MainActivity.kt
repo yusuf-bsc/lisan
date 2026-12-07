@@ -14,7 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lisan.asr.Recognizer
+import app.lisan.align.Skeleton
 import app.lisan.data.loadJuz30
+import app.lisan.data.loadLogat
 import app.lisan.db.LisanDb
 import app.lisan.platform.AndroidAudioInput
 import app.lisan.platform.AudioInput
@@ -42,11 +44,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             val mushaf = loadJuz30()
+            val logat = loadLogat().also { Skeleton.close = it.pairs } // before any aligner is built
             val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
             // debug builds: `am start ... --es feed <file.f32>` replaces the mic with a recording played in real time
             val feed = intent.getStringExtra("feed")?.takeIf { debuggable }?.let { File(it) }
             val deps = AppDeps(
                 mushaf = mushaf,
+                logat = logat,
                 input = if (feed != null) FeedAudioInput(feed) else AndroidAudioInput(),
                 player = AndroidCorrectionPlayer(applicationContext),
                 db = LisanDb(AndroidSqliteDriver(LisanDb.Schema, applicationContext, "lisan.db")),

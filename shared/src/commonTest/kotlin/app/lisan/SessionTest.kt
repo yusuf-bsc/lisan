@@ -91,6 +91,18 @@ class SessionTest {
         assertEquals(WordState.REVEALED, lancar.session.states[3], lancar.session.states.toList().toString())
     }
 
+    // ز said as ذ (a makhraj pair in logat.json): Ketat notes it as Ragu without a sound, Lancar takes it as read
+    @Test fun makhrajPairIsRaguWithNoteInKetatOnly() {
+        val frames = say(w(0), w(1), w(2), w(3), intArrayOf(8, 7), w(5), w(6))
+        val ketat = run(frames, SessionConfig(correction = CorrectionMode.MATI))
+        assertEquals(WordState.SUSPECT, ketat.session.states[4], ketat.events.toString())
+        assertEquals("ز", ketat.session.notes[4])
+        assertTrue(ketat.events.none { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped })
+        val lancar = run(frames, SessionConfig(strict = false, correction = CorrectionMode.MATI))
+        assertEquals(WordState.REVEALED, lancar.session.states[4])
+        assertTrue(lancar.session.notes.isEmpty())
+    }
+
     @Test fun repeatingBackIsNotAnError() {
         // read to w5, breathe, restart from w3 (start of ayah), continue
         val r = run(say(w(0), w(1), w(2), w(3), w(4), w(5)) + List(6) { frame(blank) } + say(w(3), w(4), w(5), w(6), w(7)))

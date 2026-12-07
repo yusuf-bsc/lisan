@@ -120,11 +120,13 @@ fun MushafPage(mushaf: Mushaf, page: Int, view: PageView, modifier: Modifier = M
                 }
             }
         }
-        // error chip above the newest error on this page (UI is LTR)
-        val chipWord = ui?.let { u -> u.errorKind.keys.filter { mushaf.words[it].page == page && u.states[it] == WordState.ERROR }.maxOrNull() }
+        // chip above the newest error (or Ketat makhraj note) on this page (UI is LTR)
+        val chipWord = ui?.let { u -> (u.errorKind.keys.filter { u.states[it] == WordState.ERROR } + u.notes.keys.filter { u.states[it] == WordState.SUSPECT })
+            .filter { mushaf.words[it].page == page }.maxOrNull() }
         val b = chipWord?.let { bounds[it] }
         if (ui != null && chipWord != null && b != null) {
-            ErrorChip(mushaf.words[chipWord], ui.errorKind[chipWord]!!, ui.heard[chipWord].orEmpty(), b, with(density) { maxWidth.toPx() })
+            val note = ui.notes[chipWord]?.takeIf { ui.states[chipWord] == WordState.SUSPECT }
+            ErrorChip(mushaf.words[chipWord], ui.errorKind[chipWord] ?: ErrorKind.LETTER, ui.heard[chipWord].orEmpty(), b, with(density) { maxWidth.toPx() }, note)
         }
     }
 }
@@ -235,7 +237,7 @@ fun SurahHeader(name: String, pitch: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun ErrorChip(w: Word, kind: ErrorKind, heard: String, b: Rect, pageWidth: Float) {
+private fun ErrorChip(w: Word, kind: ErrorKind, heard: String, b: Rect, pageWidth: Float, note: String? = null) {
     val density = LocalDensity.current
     val diff = if (kind == ErrorKind.HARAKAT) harakatDiff(heard, w.norm) else null
     val chipH = 36.dp
@@ -246,7 +248,9 @@ private fun ErrorChip(w: Word, kind: ErrorKind, heard: String, b: Rect, pageWidt
     Column(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.widthIn(max = with(density) { pageWidth.toDp() })) {
         Row(Modifier.height(chipH).background(C.dangerSurface, RoundedCornerShape(10.dp)).border(1.dp, C.dangerBorder, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (diff != null) {
+            if (note != null) {
+                BasicText("Perhatikan makhraj ${note.toList().joinToString(", ")}", style = ui(13.sp, 600, C.text))
+            } else if (diff != null) {
                 Rtl { BasicText(diff.heard, style = arabic(19.sp, C.dangerSoft, 26.sp)) }
                 BasicText("  → seharusnya  ", style = ui(13.sp, 400, C.text2))
                 Rtl { BasicText(diff.expected, style = arabic(19.sp, C.text, 26.sp)) }

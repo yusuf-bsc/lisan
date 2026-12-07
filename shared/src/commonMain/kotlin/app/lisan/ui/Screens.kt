@@ -184,6 +184,15 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
                 Spacer(Modifier.height(8.dp))
                 if (s.errors.isEmpty()) BasicText("Tidak ada kesalahan yang tercatat.", style = ui(14.sp, 400, C.text2))
             }
+            if (s.notes.isNotEmpty()) item {
+                Spacer(Modifier.height(16.dp))
+                BasicText("Catatan makhraj (Ketat, tidak dihitung salah)", Modifier.semantics { heading() }, style = ui(17.sp, 600, C.text))
+                Spacer(Modifier.height(8.dp))
+                for ((w, letters) in s.notes) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Rtl { BasicText(m.words[w].text, style = arabic(20.sp, C.text, 30.sp)) }
+                    BasicText("  Ayat ${m.words[w].ayah} · perhatikan makhraj ${letters.toList().joinToString(", ")}", style = ui(13.sp, 400, C.text2))
+                }
+            }
             items(s.errors) { e ->
                 val w = m.words[e.word]
                 Column(Modifier.fillMaxWidth().background(C.surface1).padding(16.dp)) {
@@ -271,6 +280,12 @@ fun SettingsScreen(app: AppState) {
                 Segmented(listOf("Ketat: makhraj & huruf (harakat belum didukung)", "Lancar"), if (s.strict) 0 else 1, height = 64.dp) {
                     app.update(s.copy(strict = it == 0))
                 }
+                BasicText(if (s.strict) "Ketat: makhraj yang kurang sempurna ditandai Ragu tanpa suara, dengan catatan hurufnya " +
+                    "(mis. \"perhatikan makhraj ق\"). Salah dan suara hanya bila hurufnya jelas berubah. Harakat belum dinilai."
+                    else "Lancar: toleran logat Indonesia/Asia Tenggara. Huruf yang makhrajnya berdekatan (ق/ك, ع/ا, ح/ه, ص/س, ط/ت, " +
+                    "ض/د, ظ/ذ/ز) dianggap sama. Salah dan suara hanya bila hurufnya berubah atau kata terlewat. Harakat belum dinilai.",
+                    Modifier.padding(vertical = 4.dp), style = ui(13.sp, 400, C.text2, 18.sp))
+                BasicText("Daftar pasangan huruf ini belum ditinjau ustadz.", Modifier.padding(bottom = 4.dp), style = ui(13.sp, 400, C.text2, 18.sp))
                 Toggle("Sembunyikan nomor ayat saat murojaah", s.hideAyahNumbers) { app.update(s.copy(hideAyahNumbers = it)) }
                 Toggle("Getar saat salah", s.vibrate) { app.update(s.copy(vibrate = it)) }
             }

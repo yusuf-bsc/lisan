@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.lisan.asr.Recognizer
+import app.lisan.data.Logat
 import app.lisan.data.Mushaf
 import app.lisan.db.LisanDb
 import app.lisan.platform.AudioInput
@@ -24,6 +25,7 @@ import app.lisan.session.Summary
 /** Platform pieces the shared app needs (androidApp builds this). */
 class AppDeps(
     val mushaf: Mushaf,
+    val logat: Logat, // letter pairs + thresholds (files/logat.json); its pairs are already in Skeleton.close
     val input: AudioInput,
     val player: CorrectionPlayer,
     val db: LisanDb,
@@ -55,8 +57,10 @@ data class Settings(
     val fastSound: Boolean = false, // Kecepatan koreksi suara: Hati-hati (strong evidence only) or Cepat (every red mark)
     val onboarded: Boolean = false,
 ) {
-    fun session() = SessionConfig(strict = strict, correction = correction, volume = volume,
-        stallMs = stallMidMs, ayahStallMs = stallAyahMs, hints = !readMode, fastSound = fastSound)
+    fun session(logat: Logat) = (if (strict) logat.ketat else logat.lancar).let { t ->
+        SessionConfig(strict = strict, correction = correction, volume = volume, stallMs = stallMidMs, ayahStallMs = stallAyahMs,
+            hints = !readMode, fastSound = fastSound, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah)
+    }
 
     companion object {
         fun load(db: LisanDb): Settings {
@@ -144,7 +148,7 @@ fun LisanApp(deps: AppDeps) {
 /** Starts a run over [range] (word indices) once the recognizer is ready. */
 fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
     val rec = recognizer ?: return
-    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(), scope, deps.openLog(label))
+    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(deps.logat), scope, deps.openLog(label))
     screen = Screen.Reading(m)
     rangeSheet = false
 }

@@ -41,6 +41,7 @@ class Summary(
     val score: Int,
     val durationMs: Long,
     val recording: ShortArray,     // 16 kHz session audio, memory only, for "Bacaanmu"
+    val notes: Map<Int, String> = emptyMap(), // Ketat: makhraj letters per word (not errors)
 )
 
 /** Local session log for diagnosis (no audio): one JSON line per inference step and per event, pulled over adb. */
@@ -163,7 +164,8 @@ class Murojaah(
         for (c in recording) { c.copyInto(rec, o); o += c.size }
         recording.clear()
         return Summary(label, session.wordsRead, session.errors.toList(), session.hintsUsed.size, session.selfCorrected.size,
-            score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec)
+            score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec,
+            notes = session.notes.toMap())
     }
 }
 

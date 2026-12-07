@@ -102,7 +102,7 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
             BasicText("Juz 30 · Hizb ${word.hizb}", Modifier.weight(1f), style = ui(13.sp, 500, C.muted))
             Segmented(listOf("Hafalan", "Baca"), if (app.settings.readMode) 1 else 0, Modifier.width(148.dp), height = 32.dp) {
                 val s = app.settings.copy(readMode = it == 1)
-                app.update(s); m.session.cfg = s.session()
+                app.update(s); m.session.cfg = s.session(app.deps.logat)
             }
             BasicText(mushaf.surah(word.surah).name, Modifier.weight(1f), style = ui(13.sp, 500, C.muted).copy(textAlign = TextAlign.End))
         }
@@ -131,7 +131,7 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
             MicButton(mic, level, app.deps.reducedMotion()) { toggleMic() }
             ControlButton(Res.drawable.ikon_mode, if (app.settings.strict) "Mode Ketat" else "Mode Lancar") {
                 val s = app.settings.copy(strict = !app.settings.strict)
-                app.update(s); m.session.cfg = s.session()
+                app.update(s); m.session.cfg = s.session(app.deps.logat)
             }
         }
     }
