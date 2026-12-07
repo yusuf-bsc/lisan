@@ -114,7 +114,14 @@ fun AppState.plan(): List<PlanItem> {
     if (next !in surahs) surahs.add(minOf(surahs.size, 1), next)
     var s = next
     while (surahs.size < 4) { s = m.surahs.getOrNull(m.surahs.indexOfFirst { it.id == s } + 1)?.id ?: break; if (s !in surahs) surahs += s }
-    return surahs.take(4).map { id ->
+    // mistakes due today first: the ayat around them, page by page (docs/ADR/0018)
+    val due = q.reviewDue(today).executeAsList().mapNotNull { m.indexOf[it.word.toString()] }
+    val review = due.groupBy { m.words[it].page }.entries.take(2).map { (page, ws) ->
+        val a = m.words.indexOfFirst { it.verseKey == m.words[ws.min()].verseKey }
+        val b = m.words.indexOfLast { it.verseKey == m.words[ws.max()].verseKey }
+        PlanItem("Ulang kesalahan · ${m.surah(m.words[a].surah).name}", a..b, page, "${ws.size} kata · ayat ${m.words[a].ayah}–${m.words[b].ayah}", null)
+    }
+    return review + surahs.take(4 - review.size).map { id ->
         val r = m.firstWordOfSurah(id)..m.lastWordOfSurah(id)
         val done = recent.firstOrNull { deps.localEpochDay(it.started_at) == today && it.first_word.toString() == m.words[r.first].id }
         PlanItem(m.surah(id).name, r, m.words[r.first].page, "ayat 1–${m.surah(id).verses}", done?.score?.toInt())

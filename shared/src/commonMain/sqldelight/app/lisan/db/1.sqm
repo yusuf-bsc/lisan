@@ -1,0 +1,7 @@
+-- v1 -> v2: mistakes to read again on the following days (docs/ADR/0018)
+CREATE TABLE review (
+    word INTEGER PRIMARY KEY NOT NULL,
+    page INTEGER NOT NULL,
+    streak INTEGER NOT NULL,
+    due INTEGER NOT NULL
+);

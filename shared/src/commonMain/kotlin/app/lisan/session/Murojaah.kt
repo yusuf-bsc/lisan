@@ -78,6 +78,7 @@ class Murojaah(
     private val tajwid: TajwidCheck? = null,
     private val tajwidModel: () -> TajwidModel? = { null }, // loaded on first use, off the inference thread
     private val isHot: () -> Boolean = { false },
+    val prompt: Pair<String, String>? = null, // Kuis: what is shown (title, Arabic text) before reading from memory
 ) {
     val session = Session(mushaf, range, recognizer.spec.vocab, recognizer.spec.blank, player, cfg) { e ->
         metrics.lastEvent = e.toString().take(80)

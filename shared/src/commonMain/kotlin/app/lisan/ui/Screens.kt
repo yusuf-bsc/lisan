@@ -97,6 +97,7 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
     var tab by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf<Triple<String, IntRange, String>?>(null) }
+    var quiz by remember { mutableStateOf(false) }
     class Row3(val no: String, val title: String, val info: String, val range: IntRange, val pack: PackList.Pack? = null)
     val installed = remember { app.deps.installedJuz() }
     val rows = when (tab) {
@@ -157,11 +158,14 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
                 }
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                Segmented(listOf("Hafalan", "Baca"), if (app.settings.readMode) 1 else 0) { app.update(app.settings.copy(readMode = it == 1)) }
+                Segmented(listOf("Hafalan", "Baca", "Kuis"), if (quiz) 2 else if (app.settings.readMode) 1 else 0) {
+                    quiz = it == 2; if (it < 2) app.update(app.settings.copy(readMode = it == 1))
+                }
                 Spacer(Modifier.height(12.dp))
                 val c = chosen
-                PrimaryButton(if (c != null) "Mulai murojaah · ${c.first}" else "Pilih dulu", enabled = c != null && app.recognizer != null) {
-                    if (c != null) app.startReading(c.second, c.first, scope)
+                PrimaryButton(if (c == null) "Pilih dulu" else if (quiz) "Mulai kuis · ${c.first}" else "Mulai murojaah · ${c.first}",
+                    enabled = c != null && app.recognizer != null) {
+                    if (c != null) { if (quiz) app.startQuiz(c.second, scope) else app.startReading(c.second, c.first, scope) }
                 }
             }
         }

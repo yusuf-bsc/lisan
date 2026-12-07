@@ -138,6 +138,14 @@ class AppState(val deps: AppDeps) {
                 sum.errors.size.toLong(), sum.hints.toLong(), sum.score.toLong())
             val id = q.lastId().executeAsOne()
             for (e in sum.errors) q.insertError(id, ws[e.word].id.toLong(), ws[e.word].page.toLong(), e.kind)
+            // mistakes come back on the following days and leave after 3 correct days in a row (docs/ADR/0018)
+            val today = deps.localEpochDay(deps.wallClockMs())
+            val wrong = sum.errors.map { it.word }.toSet()
+            for (w in range.first until minOf(range.first + sum.wordsRead, range.last + 1)) {
+                val wid = ws[w].id.toLong()
+                if (w in wrong) q.reviewMistake(wid, ws[w].page.toLong(), today + 1)
+                else if ((q.reviewOf(wid).executeAsOneOrNull()?.due ?: Long.MAX_VALUE) <= today) { q.reviewCorrect(today + 1, wid); q.reviewDone(wid) }
+            }
         }
     }
 }
@@ -181,11 +189,30 @@ suspend fun migrateWordIds(db: LisanDb, juz30Only: suspend () -> Mushaf) {
     }
 }
 
+/**
+ * Kuis (docs/ADR/0018) from an ayah of [range]: "ayat berikutnya" shows an ayah and the next one is read from memory;
+ * "lanjutkan ayat" shows the first 3 words of an ayah (of at least 6) and the rest is read.
+ */
+fun AppState.startQuiz(range: IntRange, scope: kotlinx.coroutines.CoroutineScope, random: kotlin.random.Random = kotlin.random.Random.Default) {
+    val ws = deps.mushaf.words
+    fun end(a: Int) = ws.indexOfLast { it.verseKey == ws[a].verseKey }
+    fun text(r: IntRange) = r.joinToString(" ") { ws[it].text }
+    val starts = range.filter { ws[it].position == 1 && end(it) <= range.last }
+    if (starts.isEmpty()) return
+    val i = random.nextInt(starts.size); val a = starts[i]
+    if (i > 0 && (random.nextBoolean() || end(a) - a < 5)) {
+        val prev = starts[i - 1]
+        startReading(a..end(a), "Kuis · ayat berikutnya", scope, "Ayat sebelumnya (${ws[prev].verseKey}). Baca ayat sesudahnya:" to text(prev..end(prev)))
+    } else if (end(a) - a >= 5) {
+        startReading(a + 3..end(a), "Kuis · lanjutkan ayat", scope, "Lanjutkan ayat ${ws[a].verseKey}:" to text(a..a + 2))
+    } else startQuiz(range, scope, random)
+}
+
 /** Starts a run over [range] (word indices) once the recognizer is ready. */
-fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
+fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope, prompt: Pair<String, String>? = null) {
     val rec = recognizer ?: return
     val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(deps.logat), scope, deps.openLog(label),
-        tajwid = deps.tajwid, tajwidModel = deps.tajwidModel, isHot = deps.isHot)
+        tajwid = deps.tajwid, tajwidModel = deps.tajwidModel, isHot = deps.isHot, prompt = prompt)
     screen = Screen.Reading(m)
     rangeSheet = false
 }

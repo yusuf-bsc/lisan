@@ -17,6 +17,14 @@ CREATE TABLE word_error (
     kind TEXT NOT NULL
 );
 
+-- mistakes to read again on the following days (docs/ADR/0018): a word leaves after 3 correct days in a row
+CREATE TABLE review (
+    word INTEGER PRIMARY KEY NOT NULL, -- QF word id
+    page INTEGER NOT NULL,
+    streak INTEGER NOT NULL,
+    due INTEGER NOT NULL               -- local day (days since 1970-01-01)
+);
+
 CREATE TABLE setting (
     key TEXT PRIMARY KEY NOT NULL,
     value TEXT NOT NULL
@@ -55,6 +63,21 @@ SELECT * FROM word_error;
 
 deleteErrors:
 DELETE FROM word_error;
+
+reviewMistake:
+INSERT OR REPLACE INTO review(word, page, streak, due) VALUES (?, ?, 0, ?);
+
+reviewDue:
+SELECT * FROM review WHERE due <= ? ORDER BY page;
+
+reviewOf:
+SELECT * FROM review WHERE word = ?;
+
+reviewCorrect:
+UPDATE review SET streak = streak + 1, due = ? WHERE word = ?;
+
+reviewDone:
+DELETE FROM review WHERE word = ? AND streak >= 3;
 
 getSetting:
 SELECT value FROM setting WHERE key = ?;

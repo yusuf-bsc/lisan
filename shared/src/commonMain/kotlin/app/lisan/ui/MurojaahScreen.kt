@@ -106,6 +106,12 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
             }
             BasicText(mushaf.surah(word.surah).name, Modifier.weight(1f), style = ui(13.sp, 500, C.muted).copy(textAlign = TextAlign.End))
         }
+        m.prompt?.let { (title, ar) -> // Kuis: what to continue from
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).background(C.surface1, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                BasicText(title, style = ui(13.sp, 600, C.text2))
+                Rtl { BasicText(ar, Modifier.fillMaxWidth(), style = arabic(20.sp, C.text, 32.sp)) }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
             .clickable(remember { MutableInteractionSource() }, null) { chrome = !chrome }) {
             MushafPage(mushaf, page, PageView(ui, showMarker = mic == MicState.ACTIVE || mic == MicState.PAUSED,
