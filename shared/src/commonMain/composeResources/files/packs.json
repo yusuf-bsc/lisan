@@ -1,1 +1,115 @@
-{"base": "", "packs": []}
+{
+ "base": "",
+ "packs": [
+  {
+   "juz": 1,
+   "file": "juz01.zip",
+   "size": 23624746,
+   "sha256": "929aeb5f68820b57982d1c91d465874581f74b8e7842c2c45d9e9495b365884c",
+   "pages": [
+    1,
+    21
+   ],
+   "words": 2522
+  },
+  {
+   "juz": 2,
+   "file": "juz02.zip",
+   "size": 21388625,
+   "sha256": "a9b6bc6d065d1fff1b9c13f48a4da503c1ed57b78ba6249dcdb14532e9ad0c86",
+   "pages": [
+    22,
+    41
+   ],
+   "words": 2578
+  },
+  {
+   "juz": 3,
+   "file": "juz03.zip",
+   "size": 24064542,
+   "sha256": "bcedfc1fd90a57b9404d6ef623cf8404f5bbd9b57bb157361b1a1d89070e0e4e",
+   "pages": [
+    42,
+    62
+   ],
+   "words": 2622
+  },
+  {
+   "juz": 4,
+   "file": "juz04.zip",
+   "size": 21821309,
+   "sha256": "1dbba37aea25f11d168caa54ff198de4f6f71510cf93ca8b5e5ff826de62c938",
+   "pages": [
+    62,
+    81
+   ],
+   "words": 2506
+  },
+  {
+   "juz": 5,
+   "file": "juz05.zip",
+   "size": 20815008,
+   "sha256": "7b45148ff196967f8a54a714489784dc2a928fd5ca1759ed2cb376df5ebbdcb5",
+   "pages": [
+    82,
+    101
+   ],
+   "words": 2579
+  },
+  {
+   "juz": 6,
+   "file": "juz06.zip",
+   "size": 20910855,
+   "sha256": "762ec72ba347912d6127dbd4853940f279768c86eb2f096e7f35b9e86f2aa9aa",
+   "pages": [
+    102,
+    121
+   ],
+   "words": 2503
+  },
+  {
+   "juz": 7,
+   "file": "juz07.zip",
+   "size": 24137585,
+   "sha256": "c982ddb0ccfd04303e29d5d7f9ef8de454f8965b5a844238bbabc490dd91b73b",
+   "pages": [
+    121,
+    141
+   ],
+   "words": 2774
+  },
+  {
+   "juz": 8,
+   "file": "juz08.zip",
+   "size": 21579037,
+   "sha256": "cd7101c00a1b6baa90984b517048cd32a5e6fc639028410fadf93b8556667a5c",
+   "pages": [
+    142,
+    161
+   ],
+   "words": 2566
+  },
+  {
+   "juz": 9,
+   "file": "juz09.zip",
+   "size": 20895855,
+   "sha256": "70375e653a27895ff181c6b51f9c649a2de22872337aac6f3ebb81d5fce1ba9c",
+   "pages": [
+    162,
+    181
+   ],
+   "words": 2486
+  },
+  {
+   "juz": 10,
+   "file": "juz10.zip",
+   "size": 19491960,
+   "sha256": "2fd5412c8301d9d7d526f8433ef751b51a4deec935f5cc088b6f17a0d64c8350",
+   "pages": [
+    182,
+    201
+   ],
+   "words": 2389
+  }
+ ]
+}

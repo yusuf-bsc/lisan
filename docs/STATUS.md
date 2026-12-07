@@ -53,6 +53,49 @@ Recall pada kesalahan tajwid sungguhan belum diukur, karena belum ada rekaman pe
 ۙ 2 (mis. 2:25), dan ۘ 2 (mis. 2:26). Juz 30 memang hanya berisi ۖ (8), ۚ (10), dan ۜ saktah (1), tanpa لا dan مـ.
 Butir 4 dikerjakan memakai data juz 1–10 dari butir 6.
 
+**5 (lanjutan).** Ayat panjang (> 28 s, banyak di juz 1–10) kini didengar per potongan di jeda napas, karena model
+maksimal 30 s. Sebelumnya separuh akhir 2:25 menghasilkan banyak catatan palsu. Idgham bighunnah tidak dicek lagi:
+8 dari 9 catatan palsu Husary 2:1–30 berasal dari situ. Sesudahnya: Husary 2:1–30 1 catatan palsu dari 108 aturan
+(13 ayat > 28 s), An-Naba Qahtani + Husary 0 dari 68.
+
+**4. Catatan waqaf & ibtida' (ADR 0017).** Ringkasan menampilkan catatan, tanpa suara, untuk:
+- berhenti di tanda لا;
+- tidak berhenti di waqaf lazim (مـ);
+- berhenti di paruh pertama kata;
+- berhenti di tengah ayat tanpa tanda lalu langsung melanjutkan dari kata berikutnya.
+
+"Memutus idhafah" tidak dicek, karena butuh data i'rab. Hasil: harness 2 sesi satu surat 0 catatan palsu; Note 9
+Husary 2:25–26 (ۙ dan ۘ, dari paket juz 1) 0 catatan.
+
+**6. Paket juz (ADR 0016).**
+- Izin INTERNET hanya untuk mengunduh paket juz yang dipilih pengguna dari GitHub Releases. `network_security_config`
+  tidak memercayai host lain, ACCESS_NETWORK_STATE tetap dibuang, dan suara/rekaman/log tidak pernah dikirim.
+- Daftar paket (ukuran, SHA-256) ikut di APK, sehingga tidak ada jaringan sebelum "Unduh" diketuk. Unduhan dilanjutkan
+  bila terputus, lalu diperiksa (uji: paket benar terpasang, checksum salah ditolak, entri di luar folder ditolak).
+- Teks onboarding/privasi: "Internet hanya dipakai untuk mengunduh paket juz. Suara Anda tidak pernah dikirim."
+- Mushaf, font halaman, audio koreksi, dan rujukan tajwid kini multi-juz. Riwayat sesi menyimpan id kata QF, dengan
+  konversi sekali untuk data lama, supaya tidak bergeser saat paket ditambah.
+- Note 9, juz 1 dipasang dari paket: tab Juz "Juz 1 · Hal. 1–21 · terpasang", halaman 2 tampil dengan font paket,
+  sesi Husary 2:1–5: 36 kata terkonfirmasi, 0 Salah.
+- Mutasyabihat juz 1–10 (otomatis, perlu ditinjau guru): 176 pasangan (121 awal sama, 55 mirip), ikut di paket dan
+  dipakai spanduk lompat ayat.
+- Ukuran paket (`.cache/packs/juzNN.zip`, SHA-256 di `files/packs.json`):
+
+  | Juz | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Total |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | MB | 23,6 | 21,4 | 24,1 | 21,8 | 20,8 | 20,9 | 24,1 | 21,6 | 20,9 | 19,5 | 218,7 |
+  | Kata | 2522 | 2578 | 2622 | 2506 | 2579 | 2503 | 2774 | 2566 | 2486 | 2389 | 25 525 |
+
+  Sekitar 85% isinya audio koreksi per kata. Juz 30 di APK: ±25 MB.
+- **Belum:** rilis GitHub (repo belum punya remote). Untuk menerbitkan: unggah `.cache/packs/juz01.zip`…`juz10.zip`
+  ke sebuah Release, lalu isi `base` di `files/packs.json` dengan alamat unduhnya
+  (`https://github.com/<pemilik>/<repo>/releases/download/<tag>/`). Selama kosong, tombol tertulis "Belum tersedia".
+
+**7. Prioritas rendah (ADR 0018).**
+- Kesalahan masuk daftar ulang dan muncul di jadwal Beranda mulai besok. Kata keluar sesudah 3 hari benar
+  berturut-turut (tabel `review`, migrasi skema v2, terbukti jalan di Note 9).
+- Kuis di Pilih bacaan: "ayat berikutnya" atau "lanjutkan ayat".
+
 Sebelum HP tersedia, angka di bawah ini dari harness offline, langkah 560 ms, output model asli (Qahtani/Husary).
 
 **1. Lupa awal ayat berikutnya (ADR 0012).** Petunjuk akhir ayat kini juga muncul saat pembaca mengulang kata-kata
@@ -445,6 +488,15 @@ uji, tarik log sesi (perintah di atas) dan kirimkan ke saya bersama hasil centan
 19. [ ] Pengaturan → Kecepatan koreksi suara "Cepat": setiap tanda merah berbunyi. Bandingkan dengan "Hati-hati".
 20. [ ] Ketat: ucapkan ق sebagai ك (atau ع sebagai أ) dengan sengaja. Kata menjadi Ragu tanpa suara, dengan chip
         "Perhatikan makhraj ق", dan tercatat di Ringkasan → "Catatan makhraj". Lancar menerimanya tanpa tanda.
+
+21. [ ] Ringkasan → "Catatan tajwid (otomatis, bisa keliru)": baca satu ayat dengan ghunnah/ikhfa/qalqalah yang
+        sengaja dihilangkan. Catatan muncul untuk kata itu. Bacaan yang benar sebaiknya tanpa catatan.
+22. [ ] Waqaf (juz 1, setelah paket terpasang): berhenti di لا pada 2:25 ("رِزْقًا ۙ"), atau terus tanpa berhenti di
+        مـ pada 2:26 ("مَثَلًا ۘ"). Ringkasan → "Catatan waqaf & ibtida'".
+23. [ ] Berhenti di tengah ayat tanpa tanda lalu langsung lanjut dari kata berikutnya: ada catatan ibtida'. Mengulang
+        beberapa kata dulu: tidak ada catatan.
+24. [ ] Pilih bacaan → Kuis: ayat yang ditampilkan di atas halaman, lalu baca ayat sesudahnya (atau lanjutkan ayat).
+25. [ ] Buat beberapa kesalahan hari ini. Besok kata itu muncul di jadwal "Ulang kesalahan".
 
 **Dari daftar sebelumnya (masih berlaku)**
 
