@@ -99,7 +99,7 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
     Column(Modifier.fillMaxSize().background(C.bg).systemBarsPadding()) {
         if (chrome) Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText("Juz 30 · Hizb ${word.hizb}", Modifier.weight(1f), style = ui(13.sp, 500, C.muted))
+            BasicText("Juz ${word.juz} · Hizb ${word.hizb}", Modifier.weight(1f), style = ui(13.sp, 500, C.muted))
             Segmented(listOf("Hafalan", "Baca"), if (app.settings.readMode) 1 else 0, Modifier.width(148.dp), height = 32.dp) {
                 val s = app.settings.copy(readMode = it == 1)
                 app.update(s); m.session.cfg = s.session(app.deps.logat)

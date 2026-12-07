@@ -15,7 +15,13 @@ import androidx.lifecycle.lifecycleScope
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.lisan.asr.Recognizer
 import app.lisan.align.Skeleton
-import app.lisan.data.loadJuz30
+import app.lisan.data.loadMushaf
+import app.lisan.data.loadPackList
+import app.lisan.platform.JuzPacks
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.lisan.data.loadLogat
 import app.lisan.platform.OrtTajwidModel
 import app.lisan.tajwid.loadTajwid
@@ -45,7 +51,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
-            val mushaf = loadJuz30()
+            val mushaf = loadMushaf(JuzPacks.texts(applicationContext) { File(it, "juz${it.name}.json") })
+            val packs = runCatching { loadPackList() }.getOrNull()
             val logat = loadLogat().also { Skeleton.close = it.pairs } // before any aligner is built
             val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
             // debug builds: `am start ... --es feed <file.f32>` replaces the mic with a recording played in real time
@@ -53,7 +60,14 @@ class MainActivity : ComponentActivity() {
             val deps = AppDeps(
                 mushaf = mushaf,
                 logat = logat,
-                tajwid = loadTajwid(),
+                tajwid = loadTajwid(JuzPacks.texts(applicationContext) { File(it, "tajwid.json") }),
+                packs = packs,
+                installedJuz = { JuzPacks.juz(applicationContext) + 30 },
+                download = { p, onProgress ->
+                    withContext(Dispatchers.IO) { runCatching { JuzPacks.download(applicationContext, packs?.base.orEmpty(), p, onProgress) } }
+                },
+                restart = { recreate() },
+                pageFont = { page -> pageFonts.getOrPut(page) { JuzPacks.pageFont(applicationContext, page)?.let { FontFamily(Font(it)) } } },
                 tajwidModel = { tajwidModel },
                 isHot = { OrtTajwidModel.isHot(applicationContext) },
                 input = if (feed != null) FeedAudioInput(feed) else AndroidAudioInput(),
@@ -89,6 +103,8 @@ class MainActivity : ComponentActivity() {
         progress(1f)
         return rec
     }
+
+    private val pageFonts = HashMap<Int, FontFamily?>() // QCF fonts of downloaded pages
 
     // tajweed-v2 for the per-ayah notes: loaded on first use (on the notes thread), kept for the app's life
     private val tajwidModel by lazy { runCatching { OrtTajwidModel(OrtTajwidModel.file(applicationContext).path) }.getOrNull() }

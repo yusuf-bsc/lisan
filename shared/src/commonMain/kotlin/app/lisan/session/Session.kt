@@ -580,7 +580,8 @@ class Session(
         lastWord = to; maxReached = maxOf(maxReached, to); front = to
         lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1
         spotter.reset(to + 1 - base); spotting = true
-        val mut = !atStart && expected in range && similarAyah(ayahText(expected), ayahText(to))
+        val mut = !atStart && expected in range &&
+            (mushaf.isMutasyabihat(words[expected].verseKey, words[to].verseKey) || similarAyah(ayahText(expected), ayahText(to)))
         emit(RecitationEvent.PositionJump(id(expected.coerceIn(range)), id(to), mut, tMs))
         if (!atStart) {
             banner = Banner(expected, to, mut)

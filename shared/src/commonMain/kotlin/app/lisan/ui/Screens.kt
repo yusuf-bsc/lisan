@@ -1,5 +1,6 @@
 package app.lisan.ui
 
+import app.lisan.data.PackList
 import app.lisan.tajwid.text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,11 +97,22 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
     var tab by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf<Triple<String, IntRange, String>?>(null) }
-    class Row3(val no: String, val title: String, val info: String, val range: IntRange)
+    class Row3(val no: String, val title: String, val info: String, val range: IntRange, val pack: PackList.Pack? = null)
+    val installed = remember { app.deps.installedJuz() }
     val rows = when (tab) {
         0 -> m.surahs.map { Row3(it.id.toString(), it.name, "${it.nameId} · ${it.verses} ayat · Hal. ${m.words[m.firstWordOfSurah(it.id)].page}",
             m.firstWordOfSurah(it.id)..m.lastWordOfSurah(it.id)) }
-        1 -> listOf(Row3("30", "Juz 30", "Hal. ${m.pages.first()}–${m.pages.last()} · ${m.surahs.size} surat", m.words.indices))
+        // installed juz are read like juz 30; the others can be downloaded (size shown, nothing fetched until tapped)
+        1 -> (1..30).mapNotNull { j ->
+            val a = m.words.indexOfFirst { it.juz == j }
+            val pk = app.deps.packs?.packs?.firstOrNull { it.juz == j }
+            when {
+                a >= 0 -> Row3("$j", "Juz $j", "Hal. ${m.words[a].page}–${m.words[m.words.indexOfLast { it.juz == j }].page} · terpasang",
+                    a..m.words.indexOfLast { it.juz == j })
+                pk != null && j !in installed -> Row3("$j", "Juz $j", "Hal. ${pk.firstPage}–${pk.lastPage} · unduh ${(pk.size + 500_000) / 1_000_000} MB", IntRange.EMPTY, pk)
+                else -> null
+            }
+        }
         else -> m.pages.map { p -> val ws = m.wordsOfPage(p); Row3(p.toString(), "Halaman $p", m.surah(m.words[ws.first()].surah).name, ws.first()..ws.last()) }
     }.filter { query.isBlank() || it.title.contains(query, true) || it.no == query.trim() || it.info.contains(query, true) }
 
@@ -125,11 +137,12 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
             Spacer(Modifier.height(8.dp))
             if (rows.isEmpty()) {
                 Spacer(Modifier.height(32.dp))
-                BasicText("Tidak ditemukan. Lisan saat ini berisi Juz 30 (An-Naba' sampai An-Nas).", Modifier.fillMaxWidth(),
+                BasicText("Tidak ditemukan. Juz lain bisa diunduh di tab Juz.", Modifier.fillMaxWidth(),
                     style = ui(14.sp, 400, C.text2).copy(textAlign = TextAlign.Center))
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(rows) { r ->
+                    if (r.pack != null) { PackRow(app, scope, r.no, r.title, r.info, r.pack); return@items }
                     val sel = chosen?.second == r.range
                     Row(Modifier.fillMaxWidth().height(56.dp).background(if (sel) C.accentSoft else Color.Transparent, RoundedCornerShape(12.dp))
                         .let { if (sel) it.border(1.dp, C.accentSoftBorder, RoundedCornerShape(12.dp)) else it }
@@ -241,6 +254,30 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
                 app.startReading(a..b, "Ulangi · ${m.surah(m.words[a].surah).name}", scope)
             }
             TextButton("Selesai", ::done)
+        }
+    }
+}
+
+/** A juz not installed yet: download on tap (only then is there any network), then the app reloads with it. */
+@Composable
+private fun PackRow(app: AppState, scope: CoroutineScope, no: String, title: String, info: String, pack: PackList.Pack) {
+    var progress by remember { mutableStateOf(-1f) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val ready = app.deps.packs?.base?.isNotEmpty() == true
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(no, Modifier.width(36.dp), style = ui(13.sp, 500, C.muted))
+        Column(Modifier.weight(1f)) {
+            BasicText(title, style = ui(16.sp, 500, C.text2))
+            BasicText(msg ?: if (progress >= 0) "Mengunduh ${(progress * 100).toInt()}%" else info, style = ui(13.sp, 400, C.text2))
+        }
+        if (progress < 0) TextButton(if (ready) "Unduh" else "Belum tersedia") {
+            if (!ready) return@TextButton
+            progress = 0f; msg = null
+            scope.launch {
+                app.deps.download(pack) { p -> progress = p }
+                    .onSuccess { msg = "Terpasang. Memuat ulang…"; app.deps.restart() }
+                    .onFailure { progress = -1f; msg = "Gagal: ${it.message ?: "jaringan"}. Ketuk Unduh untuk melanjutkan." }
+            }
         }
     }
 }
@@ -370,6 +407,7 @@ fun AboutScreen(app: AppState) {
             Para("Lisan menyimak murojaah hafalan Anda dan memberi tanda saat ada kata yang terlewat atau tertukar. Gratis selamanya, tanpa iklan dan tanpa langganan.")
             Para(PRACTICE_NOTE)
             Para("Privasi: semua pengenalan suara berjalan di HP ini. Suara tidak dikirim ke mana pun. Rekaman sesi hanya disimpan sementara untuk tombol \"Bacaanmu\" di ringkasan, lalu dihapus.")
+            Para("Internet hanya dipakai untuk mengunduh paket juz, saat Anda mengetuk Unduh. Suara Anda tidak pernah dikirim. Tidak ada analitik.")
             Head("Atribusi")
             Para("Model pengenal suara: Tilawi Quran ASR FastConformer streaming (yousifgamalo/quran-asr-onnx), lisensi CC BY-NC 4.0. Perubahan: model fp32 resmi dikuantisasi ulang (hanya MatMul ke int8) supaya lebih cepat di HP. Dipakai untuk aplikasi nirlaba.")
             Para("Teks dan tata letak mushaf, nomor halaman, dan audio per kata: Quran.com / Quran Foundation (api.quran.com, audio.qurancdn.com). Teks Utsmani untuk model: Tanzil.")
@@ -398,7 +436,7 @@ fun OnboardingScreen(app: AppState) {
             if (step == 0) {
                 Icon(painterResource(Res.drawable.ikon_mic), null, Modifier.size(32.dp), tint = C.accentText)
                 BasicText("Izinkan mikrofon", style = ui(24.sp, 700, Color.White))
-                BasicText("Lisan menyimak bacaan Anda untuk menandai kata yang terlewat atau tertukar. Suara tidak dikirim ke mana pun: semuanya diproses di HP ini.",
+                BasicText("Lisan menyimak bacaan Anda untuk menandai kata yang terlewat atau tertukar. Semuanya diproses di HP ini. Internet hanya dipakai untuk mengunduh paket juz. Suara Anda tidak pernah dikirim.",
                     style = ui(16.sp, 400, C.text2, 24.sp))
                 BasicText(PRACTICE_NOTE, style = ui(13.sp, 400, C.text2, 18.sp))
                 PrimaryButton("Izinkan mikrofon") { app.deps.requestMic { step = 1 } }

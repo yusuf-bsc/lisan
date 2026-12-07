@@ -85,7 +85,7 @@ class PageView(
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 fun MushafPage(mushaf: Mushaf, page: Int, view: PageView, modifier: Modifier = Modifier) {
-    val qcf = FontFamily(Font(Res.allFontResources["p$page"]!!))
+    val qcf = Res.allFontResources["p$page"]?.let { FontFamily(Font(it)) } ?: LocalPageFont.current(page) ?: return
     val slots = remember(page) { mushaf.slots.filter { it.page == page }.groupBy { it.line } }
     val headers = remember(page) { mushaf.headers.filter { it.page == page }.associateBy { it.line } }
     val bounds = remember(page) { mutableStateMapOf<Int, Rect>() }

@@ -12,6 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.lisan.asr.Recognizer
 import app.lisan.data.Logat
+import app.lisan.data.PackList
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.font.FontFamily
 import app.lisan.tajwid.TajwidCheck
 import app.lisan.tajwid.TajwidModel
 import app.lisan.data.Mushaf
@@ -46,6 +50,12 @@ class AppDeps(
     val reducedMotion: () -> Boolean,
     /** Local session log for diagnosis (debug builds), or null. */
     val openLog: (label: String) -> SessionLog? = { null },
+    // juz packages (docs/ADR/0016): the bundled list, what is installed, a download the user started, a restart to load it
+    val packs: PackList? = null,
+    val installedJuz: () -> Set<Int> = { setOf(30) },
+    val download: suspend (PackList.Pack, onProgress: (Float) -> Unit) -> Result<Unit> = { _, _ -> Result.failure(UnsupportedOperationException()) },
+    val restart: () -> Unit = {},
+    val pageFont: (page: Int) -> FontFamily? = { null }, // QCF page fonts of downloaded juz
 )
 
 data class Settings(
@@ -131,11 +141,14 @@ class AppState(val deps: AppDeps) {
     }
 }
 
+/** Page font of a downloaded juz (juz 30's fonts are compose resources). */
+val LocalPageFont = staticCompositionLocalOf<(Int) -> FontFamily?> { { null } }
+
 @Composable
 fun LisanApp(deps: AppDeps) {
     val app = remember { AppState(deps) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    CompositionLocalProvider(LocalPageFont provides deps.pageFont) { Box(Modifier.fillMaxSize().background(C.bg)) {
         when (val s = app.screen) {
             Screen.Onboarding -> OnboardingScreen(app)
             Screen.Home -> HomeScreen(app, scope)
@@ -145,6 +158,7 @@ fun LisanApp(deps: AppDeps) {
             Screen.About -> AboutScreen(app)
         }
         if (app.rangeSheet) RangeSheet(app, scope)
+    }
     }
 }
 

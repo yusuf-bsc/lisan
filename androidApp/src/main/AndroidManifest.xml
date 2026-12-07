@@ -4,14 +4,16 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- privacy (BRIEF v2 §1): no network at all, even if a library asks for it -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- privacy: the network is used only to download a juz package the user chose, from GitHub Releases
+         (res/xml/network_security_config.xml blocks every other host). Voice, recordings and logs are never sent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application
         android:label="Lisan"
         android:allowBackup="false"
         android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Lisan">
         <activity
             android:name=".MainActivity"

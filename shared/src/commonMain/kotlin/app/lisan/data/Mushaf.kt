@@ -28,6 +28,7 @@ class Word(
     /** Letters the reciter must say: skeleton of the imla'i spelling (falls back to the model's text, then Uthmani). */
     val letters: String get() = Skeleton.of(imlaei.ifEmpty { norm.ifEmpty { text } }).ifEmpty { "ا" }
     val surah = verseKey.substringBefore(':').toInt()
+    val juz get() = (hizb + 1) / 2
     val ayah = verseKey.substringAfter(':').toInt()
     /** File key of the reciter's word audio. */
     val audioKey get() = "${surah.pad()}_${ayah.pad()}_${position.pad()}"
@@ -39,19 +40,21 @@ class Surah(val id: Int, val nameArabic: String, val name: String, val nameId: S
 
 class HeaderLine(val page: Int, val line: Int, val isSurahName: Boolean, val surah: Int)
 
-class Mushaf(json: String) {
-    private val root = Json.parseToJsonElement(json).jsonObject
-    val pages: List<Int> = root["pages"]!!.jsonArray.map { it.jsonPrimitive.int }
-    val surahs: List<Surah> = root["surahs"]!!.jsonArray.map {
+/** The bundled juz 30 plus downloaded juz packages ([jsons] in reading order: juz 1 first, docs/ADR/0016). */
+class Mushaf(jsons: List<String>) {
+    constructor(json: String) : this(listOf(json))
+    private val roots = jsons.map { Json.parseToJsonElement(it).jsonObject }
+    val pages: List<Int> = roots.flatMap { r -> r["pages"]!!.jsonArray.map { it.jsonPrimitive.int } }.distinct().sorted()
+    val surahs: List<Surah> = roots.flatMap { r -> r["surahs"]!!.jsonArray.map {
         val o = it.jsonObject
         Surah(o.int("id"), o.str("name_arabic"), o.str("name"), o.str("name_id"), o.int("verses"))
-    }
-    val headers: List<HeaderLine> = root["header_lines"]!!.jsonArray.map {
+    } }.distinctBy { it.id } // a surah across two juz is listed by both packages
+    val headers: List<HeaderLine> = roots.flatMap { r -> r["header_lines"]!!.jsonArray.map {
         val o = it.jsonObject
         HeaderLine(o.int("page"), o.int("line"), o.str("type") == "surah_name", o.int("surah"))
-    }
-    /** All slots of the bundled range in reading order. */
-    val slots: List<Word> = root["words"]!!.jsonArray.map {
+    } }.distinctBy { it.page to it.line }
+    /** All slots of the installed juz in reading order. */
+    val slots: List<Word> = roots.flatMap { r -> r["words"]!!.jsonArray }.map {
         val o = it.jsonObject
         Word(
             id = o.int("id").toString(), verseKey = o.str("verse_key"), position = o.int("position"),
@@ -67,6 +70,10 @@ class Mushaf(json: String) {
     /** Recitable words only, reading order. Index into this list = word index used by the aligner. */
     val words: List<Word> = slots.filter { it.isWord }
     val indexOf: Map<String, Int> = words.withIndex().associate { (i, w) -> w.id to i }
+    /** Mutasyabihat pairs of the packages (tools/make_mutasyabihat.py, automatic): "2:35|7:19" both ways. */
+    private val mutasyabihat: Set<String> = roots.flatMap { r -> r["mutasyabihat"]?.jsonArray.orEmpty().flatMap { p ->
+        val (a, b) = p.jsonArray.map { it.jsonPrimitive.content }; listOf("$a|$b", "$b|$a") } }.toSet()
+    fun isMutasyabihat(a: String, b: String) = "$a|$b" in mutasyabihat
 
     fun surah(id: Int) = surahs.first { it.id == id }
     fun wordsOfPage(page: Int) = words.indices.filter { words[it].page == page }
@@ -77,5 +84,6 @@ class Mushaf(json: String) {
     private fun JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
 }
 
+/** Juz 30 from the APK after the downloaded packages ([packs]: juzNN.json texts, ascending juz). */
 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-suspend fun loadJuz30() = Mushaf(app.lisan.res.Res.readBytes("files/juz30.json").decodeToString())
+suspend fun loadMushaf(packs: List<String> = emptyList()) = Mushaf(packs + app.lisan.res.Res.readBytes("files/juz30.json").decodeToString())

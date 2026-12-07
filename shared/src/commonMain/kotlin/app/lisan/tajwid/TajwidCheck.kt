@@ -21,7 +21,8 @@ interface TajwidModel {
  * izhar), qalqalah, ta marbutah at waqf heard as ت. Same rules as tools/tajwid_check.py (2 false notes in 86 rules on
  * correct recitation, 80 ayat).
  */
-class TajwidCheck(json: String) {
+class TajwidCheck(jsons: List<String>) { // juz 30 (bundled) and the downloaded packages' tajwid.json
+    constructor(json: String) : this(listOf(json))
     private class Ref(val ph: String, val rules: List<Rule>)
     private class Rule(val s: Int, val e: Int, val kind: String, val nameAr: String, val word: Int)
 
@@ -29,9 +30,9 @@ class TajwidCheck(json: String) {
     private val ayat: Map<String, Ref>
 
     init {
-        val o = Json.parseToJsonElement(json).jsonObject
-        vocab = o["phonemes"]!!.jsonArray.map { it.jsonPrimitive.content }
-        ayat = o["ayat"]!!.jsonObject.mapValues { (_, v) ->
+        val os = jsons.map { Json.parseToJsonElement(it).jsonObject }
+        vocab = os.first()["phonemes"]!!.jsonArray.map { it.jsonPrimitive.content }
+        ayat = os.flatMap { it["ayat"]!!.jsonObject.entries }.associate { (k, v) -> k to v }.mapValues { (_, v) ->
             val a = v.jsonObject
             Ref(a["ph"]!!.jsonPrimitive.content, a["rules"]!!.jsonArray.map { r -> r.jsonArray.let {
                 Rule(it[0].jsonPrimitive.int, it[1].jsonPrimitive.int, it[2].jsonPrimitive.content, it[3].jsonPrimitive.content, it[4].jsonPrimitive.int) } })
@@ -97,4 +98,4 @@ fun TajwidNote.text() = when (kind) {
 }
 
 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-suspend fun loadTajwid() = TajwidCheck(app.lisan.res.Res.readBytes("files/tajwid30.json").decodeToString())
+suspend fun loadTajwid(packs: List<String> = emptyList()) = TajwidCheck(listOf(app.lisan.res.Res.readBytes("files/tajwid30.json").decodeToString()) + packs)

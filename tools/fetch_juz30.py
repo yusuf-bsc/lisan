@@ -74,6 +74,76 @@ def encode_opus(pcm, sr=48000):
     return buf.getvalue()
 
 
+def word_records(v, vocab, mq):
+    """Mushaf word records of one API verse, with the model's tokens split at '▁' (must match the mushaf word count)."""
+    s, a = map(int, v['verse_key'].split(':'))
+    ws = [w for w in v['words'] if w['char_type_name'] == 'word']
+    groups = []
+    for t in mq[(s, a)]['token_ids']:
+        if vocab[t].startswith('▁') or not groups:
+            groups.append([])
+        groups[-1].append(t)
+    norm = mq[(s, a)]['normalized'].split(' ')
+    if len(groups) == len(ws) + 4 and 'سْمِ' in norm[0]:  # model text glues basmalah onto e.g. 95:1
+        groups, norm = groups[4:], norm[4:]
+    if len(groups) != len(ws):
+        sys.exit(f'{v["verse_key"]}: {len(groups)} token words vs {len(ws)} mushaf words')
+    out, gi = [], 0
+    for w in v['words']:
+        rec = {k: w[k] for k in ('id', 'verse_key', 'position', 'page_number', 'line_number',
+                                 'char_type_name', 'code_v2', 'text_uthmani')}
+        rec['hizb'] = v['hizb_number']
+        if w['char_type_name'] == 'word':
+            rec['imlaei'] = w['text_imlaei']  # spelling the recognizer is compared with (ADR 0010); Uthmani is shown
+            rec['tokens'] = groups[gi]
+            rec['norm'] = norm[gi]
+            gi += 1
+        out.append(rec)
+    return out
+
+
+def verse_record(v, page):
+    s, a = map(int, v['verse_key'].split(':'))
+    return {'key': v['verse_key'], 'surah': s, 'ayah': a, 'page': page, 'hizb': v['hizb_number']}
+
+
+def header_lines(words):
+    """Lines without words before each x:1: surah name, then basmalah (none for 9; for 1 the basmalah is ayah 1).
+    They may wrap to the previous page (header on line 15, basmalah on next page's line 1)."""
+    lines = []
+    for w in words:
+        if w['char_type_name'] == 'word' and w['verse_key'].endswith(':1') and w['position'] == 1:
+            s = int(w['verse_key'].split(':')[0])
+            for back, kind in ((2, 'surah_name'), (1, 'basmallah')) if s not in (1, 9) else ((1, 'surah_name'),):
+                p, L = w['page_number'], w['line_number'] - back
+                if L < 1:
+                    p, L = p - 1, L + 15
+                lines.append({'page': p, 'line': L, 'type': kind, 'surah': s})
+    return lines
+
+
+def wbw_audio(words, out_dir):
+    """Trimmed, normalized Opus clip per word (the reciter's word for corrections and hints); sets audio_ms."""
+    os.makedirs(out_dir, exist_ok=True)
+    lead = []
+    todo = [w for w in words if w['char_type_name'] == 'word']
+    names = ['%03d_%03d_%03d' % (*map(int, w['verse_key'].split(':')), w['position']) for w in todo]
+    from concurrent.futures import ThreadPoolExecutor  # network-bound: fetch into the cache 8 at a time first
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda n: get(f'https://audio.qurancdn.com/wbw/{n}.mp3', os.path.join(CACHE, 'wbw', n + '.mp3')), names))
+    for i, w in enumerate(todo):
+        s, a = map(int, w['verse_key'].split(':'))
+        name = f'{s:03d}_{a:03d}_{w["position"]:03d}'
+        mp3 = get(f'https://audio.qurancdn.com/wbw/{name}.mp3', os.path.join(CACHE, 'wbw', name + '.mp3'))
+        pcm, lead_ms = trim_normalize(mp3)
+        open(os.path.join(out_dir, name + '.ogg'), 'wb').write(encode_opus(pcm))
+        lead.append(lead_ms)
+        w['audio_ms'] = len(pcm) * 1000 // 48000
+        if i % 500 == 0:
+            print(f'audio {i}/{len(todo)}', flush=True)
+    return todo, lead
+
+
 def main():
     vocab = json.load(open(os.path.join(MODEL, 'quran_ctc_tokens.json'), encoding='utf-8'))['tokens']
     mq = {(v['surah'], v['ayah']): v for v in
@@ -81,48 +151,15 @@ def main():
     chapters = {c['id']: c for c in json.loads(get(f'{API}/chapters?language=id',
                                                    os.path.join(CACHE, 'chapters.json')))['chapters']}
 
-    words, verses, lines = [], [], []
+    words, verses = [], []
     for p in PAGES:
         d = json.loads(get(f'{API}/verses/by_page/{p}?words=true&word_fields={FIELDS}&per_page=50&fields=text_uthmani',
                            os.path.join(CACHE, 'pages-imlaei', f'{p}.json')))
         assert d['pagination']['total_pages'] == 1, p
         for v in d['verses']:
-            s, a = map(int, v['verse_key'].split(':'))
-            ws = [w for w in v['words'] if w['char_type_name'] == 'word']
-            # split model token ids into words at '▁' boundaries; must match mushaf word count
-            groups = []
-            for t in mq[(s, a)]['token_ids']:
-                if vocab[t].startswith('▁') or not groups:
-                    groups.append([])
-                groups[-1].append(t)
-            norm = mq[(s, a)]['normalized'].split(' ')
-            if len(groups) == len(ws) + 4 and 'سْمِ' in norm[0]:  # model text glues basmalah onto e.g. 95:1
-                groups, norm = groups[4:], norm[4:]
-            if len(groups) != len(ws):
-                sys.exit(f'{v["verse_key"]}: {len(groups)} token words vs {len(ws)} mushaf words')
-            verses.append({'key': v['verse_key'], 'surah': s, 'ayah': a, 'page': p, 'hizb': v['hizb_number']})
-            gi = 0
-            for w in v['words']:
-                rec = {k: w[k] for k in ('id', 'verse_key', 'position', 'page_number', 'line_number',
-                                         'char_type_name', 'code_v2', 'text_uthmani')}
-                rec['hizb'] = v['hizb_number']
-                if w['char_type_name'] == 'word':
-                    rec['imlaei'] = w['text_imlaei']  # spelling the recognizer is compared with (ADR 0010); Uthmani is shown
-                    rec['tokens'] = groups[gi]
-                    rec['norm'] = norm[gi]
-                    gi += 1
-                words.append(rec)
-
-    # Lines without words are surah headers / basmalah: the two lines before each x:1 (Juz 30 has no surah 9).
-    # They may wrap to the previous page (header on line 15, basmalah on next page's line 1).
-    for w in words:
-        if w['char_type_name'] == 'word' and w['verse_key'].endswith(':1') and w['position'] == 1:
-            s = int(w['verse_key'].split(':')[0])
-            for back, kind in ((2, 'surah_name'), (1, 'basmallah')):
-                p, L = w['page_number'], w['line_number'] - back
-                if L < 1:
-                    p, L = p - 1, L + 15
-                lines.append({'page': p, 'line': L, 'type': kind, 'surah': s})
+            verses.append(verse_record(v, p))
+            words += word_records(v, vocab, mq)
+    lines = header_lines(words)
     for p in PAGES:
         used = {w['line_number'] for w in words if w['page_number'] == p} | \
                {h['line'] for h in lines if h['page'] == p}
@@ -157,19 +194,7 @@ def main():
             get(f'https://static.qurancdn.com/fonts/quran/hafs/v2/ttf/p{p}.ttf',
                 os.path.join(CACHE, 'fonts', f'p{p}.ttf')))
 
-    lead = []
-    todo = [w for w in words if w['char_type_name'] == 'word']
-    for i, w in enumerate(todo):
-        s, a = map(int, w['verse_key'].split(':'))
-        name = f'{s:03d}_{a:03d}_{w["position"]:03d}'
-        dst = os.path.join(OUT, 'wbw', name + '.ogg')
-        mp3 = get(f'https://audio.qurancdn.com/wbw/{name}.mp3', os.path.join(CACHE, 'wbw', name + '.mp3'))
-        pcm, lead_ms = trim_normalize(mp3)
-        open(dst, 'wb').write(encode_opus(pcm))
-        lead.append(lead_ms)
-        w['audio_ms'] = len(pcm) * 1000 // 48000
-        if i % 200 == 0:
-            print(f'audio {i}/{len(todo)}', flush=True)
+    todo, lead = wbw_audio(words, os.path.join(OUT, 'wbw'))
     if lead:
         print(f'trimmed lead silence ms: median {int(np.median(lead))}, max {max(lead)}')
 

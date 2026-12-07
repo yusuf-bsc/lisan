@@ -159,9 +159,10 @@ class AndroidCorrectionPlayer(private val context: Context, private val assetDir
     } && !am.isSpeakerphoneOn
 
     private fun decode(key: String): ShortArray? = runCatching {
-        val afd = context.assets.openFd("$assetDir/$key.ogg")
-        val ex = MediaExtractor().apply { setDataSource(afd.fileDescriptor, afd.startOffset, afd.length) }
-        afd.close()
+        val ex = MediaExtractor()
+        val pack = JuzPacks.wordAudio(context, key) // a downloaded juz package, else juz 30 in the APK
+        if (pack != null) ex.setDataSource(pack.path)
+        else context.assets.openFd("$assetDir/$key.ogg").use { afd -> ex.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length) }
         val fmt = ex.getTrackFormat(0)
         ex.selectTrack(0)
         val codec = MediaCodec.createDecoderByType(fmt.getString(android.media.MediaFormat.KEY_MIME)!!)
