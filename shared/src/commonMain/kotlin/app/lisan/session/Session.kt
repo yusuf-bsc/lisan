@@ -36,6 +36,9 @@ class SessionConfig(
     val lostFrames: Int = 15,
     val pauseFrames: Int = 14,     // blank run that counts as a breath pause (§5.5); shorter holds also normal reading
     val holdMaxFrames: Int = 40,   // speech frames after a pause before held decisions are released anyway
+    // ... or this many once a new word past the held ones was read (back on track): a mark after a breath pause
+    // shows <= ~2.5 s after the reading goes on (model lag + step wait included), docs/ADR/0019
+    val holdSoftFrames: Int = 20,
     val earlyTokens: Int = 2,      // early Salah: letters heard since the last confirmed word that fit no nearby word
     val jumpForeign: Int = 1,      // position jump: foreign letters (exact) that open the spotter decision
     val jumpMargin: Float = 3f,    // ... lead of the new ayah over every other candidate (log-prob)
@@ -175,6 +178,7 @@ class Session(
     private var holdFrom = -1
     private var holdGood = 0
     private var holdFrames = 0
+    private var holdBreath = false // the hold began with a real breath pause (mic silence), not only model blanks
     private val held = ArrayList<Held>()
     private val heldOk = HashSet<Int>()   // held words confirmed good afterwards
 
@@ -203,9 +207,9 @@ class Session(
         val snap = aligner.step(lp, off)
         val f = snap.frame
         if (snap.blankRun >= cfg.pauseFrames && lastWord >= base && !holding) {
-            holding = true; holdFrom = maxReached; holdGood = 0; holdFrames = 0
+            holding = true; holdFrom = maxReached; holdGood = 0; holdFrames = 0; holdBreath = false
         }
-        if (holding && snap.blankRun < cfg.pauseFrames && ++holdFrames > cfg.holdMaxFrames) release(tMs)
+        if (holding && snap.blankRun < cfg.pauseFrames && (++holdFrames > cfg.holdMaxFrames || holdFrames > cfg.holdSoftFrames && holdGood >= 1 && holdBreath)) release(tMs)
 
         // 1. trail: decisions with enough right context
         val fresh = ArrayList<Aligner.Seg>()
@@ -278,6 +282,7 @@ class Session(
         if (silentMs < STOP_MS) stopped = false
         else if (!stopped && front >= base) {
             stopped = true
+            if (holding) holdBreath = true
             // in the first half of a word only: at a word's end the aligner may still lack its last letters (harness)
             val inWord = snap.word >= 0 && !snap.inFiller && snap.tokensDone in 1..snap.tokensTotal / 2 && base + snap.word > front
             if (inWord) waqfNotes.putIfAbsent(base + snap.word, "tengah_kata")

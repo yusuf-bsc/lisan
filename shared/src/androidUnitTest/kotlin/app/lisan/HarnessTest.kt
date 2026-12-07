@@ -60,6 +60,7 @@ class HarnessTest {
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
         val waqfLong = ArrayList<String>() // waqf notes in whole-surah sessions of correct recitation (all false)
+        val faSoundBy = sortedMapOf<String, Int>() // false sounds per case kind
         var makhrajOk = 0 // Ketat makhraj notes on words read correctly (native reciters: all false)
         var openOk = 0; var retractOk = 0; var openErr = 0; var retractErr = 0 // optimistic reveal: correct / wrong words
         val latSound = ArrayList<Long>()
@@ -72,7 +73,7 @@ class HarnessTest {
         override fun toString() = buildString {
             append("$name | ")
             for ((k, v) in recall.toSortedMap()) append("$k ${v[0]}/${v[1]} (${100 * v[0] / maxOf(1, v[1])}%)  ")
-            append("| SUARA palsu ${"%.2f".format(100.0 * faSound / maxOf(1, okWords))}% recall ${soundRecall.entries.joinToString(" ") { (k, v) -> "$k ${v[0]}/${v[1]}" }} ")
+            append("| SUARA palsu ${"%.2f".format(100.0 * faSound / maxOf(1, okWords))}% $faSoundBy recall ${soundRecall.entries.joinToString(" ") { (k, v) -> "$k ${v[0]}/${v[1]}" }} ")
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
             append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
             for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
@@ -133,7 +134,7 @@ class HarnessTest {
                 res.okWords++
                 val fk = res.faByKind.getOrPut(kind) { IntArray(2) }; fk[0]++
                 if (mushaf.words[w].id in flaggedErr) { res.faError++; fk[1]++; if (w == r[0]) res.faFirst++ }
-                if (mushaf.words[w].id in sounded) res.faSound++
+                if (mushaf.words[w].id in sounded) { res.faSound++; res.faSoundBy[kind] = (res.faSoundBy[kind] ?: 0) + 1 }
                 if (mushaf.words[w].id in opened) { res.openOk++; if (mushaf.words[w].id in retracted) res.retractOk++ }
                 if (kind == "long") { res.longOk += w; if (mushaf.words[w].id in flaggedErr) res.longFalse += w }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
@@ -232,7 +233,8 @@ class HarnessTest {
         val mushaf = Mushaf(File("src/commonMain/composeResources/files/juz30.json").readText())
         val logat = Logat(File("src/commonMain/composeResources/files/logat.json").readText()).also { Skeleton.close = it.pairs }
         fun cfg(strict: Boolean) = (if (strict) logat.ketat else logat.lancar).let { t ->
-            SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah) }
+            System.getenv("HOLD")?.toInt().let { h -> if (h == null) SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah)
+                else SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah, holdSoftFrames = h) } }
         val vocab = Json.parseToJsonElement(File(modelDir, "quran_ctc_tokens.json").readText()).jsonObject["tokens"]!!
             .jsonArray.map { it.jsonPrimitive.content }.take(1024)
         val cases = Json.parseToJsonElement(cf.readText()).jsonArray.map { it.jsonObject }
