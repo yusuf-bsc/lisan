@@ -23,6 +23,8 @@ class SessionConfig(
     val suspectScore: Float = if (strict) -4f else -6f,
     val errorScore: Float = if (strict) -1.5f else -2.5f,
     val confirmDelayFrames: Int = 2,
+    val openLetters: Int = 2,      // optimistic reveal: a word is shown once this many of its first letters fit cleanly
+    val openScore: Float = -0.5f,  // ... (mean letter goodness; one letter passed is below it), taken back if wrong after all
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,       // silence mid-ayah before hint 1 (then 2x, 3x)
     val ayahStallMs: Int = 4000,   // silence at an ayah end before hint 1, then +2 s hint 2, +3 s hint 3
@@ -39,7 +41,8 @@ class SessionConfig(
     val jumpLetters: Int = 5,      // ... letters of it already matched
     val jumpWords: Int = 1,        // ... words of it already completed (one word alone may be a substituted word)
     // voice correction only on strong evidence (the red mark uses errorScore / earlyTokens)
-    val soundScore: Float = -7f,   // mean letter goodness of a wrong word
+    val fastSound: Boolean = false, // Kecepatan koreksi suara "Cepat": every red mark sounds (default "Hati-hati")
+    val soundScore: Float = if (fastSound) errorScore else -7f, // mean letter goodness of a wrong word
     val soundForeign: Int = 2,     // foreign letters for an early Salah
     val soundSubst: Boolean = true, // the expected word not matched at all (filler path)
     val soundSkip: Boolean = true,  // a skipped word
@@ -105,6 +108,7 @@ class Session(
     val hintsUsed = HashSet<Int>()
     val selfCorrected = HashSet<Int>()
     private val confirmed = HashSet<Int>()
+    private val provisional = HashSet<Int>() // shown early (optimistic reveal), not decided yet
     private var lastConfirmFrame = 0
     private var lastConfirmedWord = -1 // newest confirmed word: at an ayah end the path idles in its last word, so
                                        // lastWord (decided when the next word starts) is one behind
@@ -209,13 +213,19 @@ class Session(
             if (snap.tokensDone > 0) marker = w
             val firstTime = w > maxReached
             if (snap.tokensDone == snap.tokensTotal && snap.runningScore >= cfg.okScore) confirmGood(w, tMs)
-            else if (firstTime && snap.runningWorst < cfg.suspectScore && states[w] in setOf(WordState.HIDDEN, WordState.HINTED)) {
+            else if (firstTime && snap.runningWorst < cfg.suspectScore && undecided(w)) {
+                retract(w, tMs)
                 states[w] = WordState.SUSPECT
                 emit(RecitationEvent.WordSuspect(id(w), snap.runningWorst, tMs))
+            } else if (firstTime && cfg.openLetters > 0 && (states[w] == WordState.HIDDEN || states[w] == WordState.HINTED) && w !in confirmed &&
+                snap.tokensDone >= minOf(cfg.openLetters, snap.tokensTotal) && snap.runningScore >= cfg.openScore) {
+                states[w] = WordState.REVEALED; provisional += w // its opening fits: show it now, the decision comes later
+                emit(RecitationEvent.WordOpened(id(w), tMs))
             }
         } else if (snap.inFiller && snap.fillerFrames >= 3) {
             val w = base + snap.word
-            if (w > maxReached && w <= range.last && states[w] in setOf(WordState.HIDDEN, WordState.HINTED)) {
+            if (w > maxReached && w <= range.last && undecided(w)) {
+                retract(w, tMs)
                 states[w] = WordState.SUSPECT
                 emit(RecitationEvent.WordSuspect(id(w), -99f, tMs))
             }
@@ -289,7 +299,7 @@ class Session(
      * for the word after it. Path-independent: with peaky CTC the best path idles in the previous word's blank.
      */
     private fun earlySalah(heardIds: IntArray, w: Int, tMs: Long) {
-        if (w > range.last || w <= maxReached || states[w] !in setOf(WordState.HIDDEN, WordState.HINTED, WordState.SUSPECT) || holding) return
+        if (w > range.last || w <= maxReached || !(undecided(w) || states[w] == WordState.SUSPECT) || holding) return
         val foreign = heardIds.count { tokLetters(it).isNotEmpty() }
         wrong(w, ErrorKind.SUBSTITUTION, text(heardIds), frameMs.getOrElse(lastConfirmFrame + 1) { tMs } - 80, tMs, tMs,
             sound = foreign >= cfg.soundForeign)
@@ -374,6 +384,7 @@ class Session(
                 }
                 reRead -> {} // repeats never add marks (§5.5)
                 seg.score >= cfg.errorScore -> if (states[w] != WordState.SUSPECT) {
+                    retract(w, tMs)
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))
                 }
                 seg.allPassed -> skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip) // no letter of it heard: not said
@@ -389,6 +400,7 @@ class Session(
     // [sound]: the mark is red either way; the voice correction plays only when the evidence is strong (far stricter
     // than the mark, docs/ADR/0010), because a correction sounding over a correct reading is the costliest mistake
     private fun skipped(w: Int, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
+        retract(w, tMs)
         if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.SKIPPED
         errors += ErrorRecord(w, "skipped", null, startMs, endMs)
@@ -398,6 +410,7 @@ class Session(
 
     private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
         if (states[w] == WordState.ERROR) return
+        retract(w, tMs)
         if (holding && w > holdFrom) { held += Held(w, kind, heardTxt, startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.ERROR
         heard[w] = heardTxt; errorKind[w] = kind
@@ -406,7 +419,14 @@ class Session(
         if (sound) requestCorrection(w, tMs)
     }
 
+    /** Not decided yet: hidden, hinted, or only shown early. */
+    private fun undecided(w: Int) = states[w] == WordState.HIDDEN || states[w] == WordState.HINTED || w in provisional
+
+    /** An early-shown word turned out doubtful or wrong: its state is set by the caller. */
+    private fun retract(w: Int, tMs: Long) { if (provisional.remove(w)) emit(RecitationEvent.WordRetracted(id(w), tMs)) }
+
     private fun confirmGood(w: Int, tMs: Long) {
+        provisional -= w
         val st = states[w]
         if (w in confirmed && st !in setOf(WordState.ERROR, WordState.SKIPPED, WordState.SUSPECT)) return
         confirmed += w
@@ -523,6 +543,7 @@ class Session(
     // ---- position (§5.3) ----
 
     private fun jump(expected: Int, to: Int, tMs: Long) {
+        for (w in provisional.toList()) { retract(w, tMs); if (states[w] == WordState.REVEALED) states[w] = WordState.HIDDEN } // not read there
         val atStart = lastWord < base
         aligner.reset(to + 1 - base, keepFurthest = true)
         lastWord = to; maxReached = maxOf(maxReached, to); front = to
@@ -542,7 +563,7 @@ class Session(
      * while lost are shown as read; they were not checked.
      */
     private fun resync(to: Int) {
-        for (w in lastWord + 1..to) if (states[w] == WordState.HIDDEN || states[w] == WordState.SUSPECT) { states[w] = WordState.REVEALED; confirmed += w }
+        for (w in lastWord + 1..to) if (provisional.remove(w) || states[w] == WordState.HIDDEN || states[w] == WordState.SUSPECT) { states[w] = WordState.REVEALED; confirmed += w }
         aligner.reset(to + 1 - base, keepFurthest = true)
         lastWord = to; maxReached = maxOf(maxReached, to); front = to
         lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1

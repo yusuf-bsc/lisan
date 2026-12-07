@@ -1,6 +1,7 @@
 package app.lisan
 
 import app.lisan.align.AlignConfig
+import app.lisan.align.Skeleton
 import app.lisan.data.Mushaf
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.session.CorrectionMode
@@ -57,6 +58,11 @@ class HarnessTest {
         val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
+        var openOk = 0; var retractOk = 0; var openErr = 0; var retractErr = 0 // optimistic reveal: correct / wrong words
+        val latSound = ArrayList<Long>()
+        // error start -> sound, in parts: model writes a letter of what is said instead, aligner marks, sound threshold,
+        // chunk wait + inference
+        val bd = Array(4) { ArrayList<Long>() }
         val latSuspect = ArrayList<Long>(); val latError = ArrayList<Long>(); val latReveal = ArrayList<Long>(); val latErrBy = sortedMapOf<String, ArrayList<Long>>(); val latJump = ArrayList<Long>()
         fun hit(kind: String, ok: Boolean) { val r = recall.getOrPut(kind) { IntArray(2) }; if (ok) r[0]++; r[1]++ }
         fun p(xs: List<Long>, q: Double) = if (xs.isEmpty()) -1 else xs.sorted()[((xs.size - 1) * q).toInt()]
@@ -71,6 +77,8 @@ class HarnessTest {
             append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
+            append(" | BUKA OPTIMIS kata benar dibuka $openOk, ditarik ${"%.1f".format(100.0 * retractOk / maxOf(1, openOk))}% · kata salah dibuka $openErr, ditarik $retractErr")
+            append(" | SUARA kesalahan→bunyi p50 ${p(latSound, .5)} p95 ${p(latSound, .95)} ms (n=${latSound.size}); uraian p50: model ${p(bd[0], .5)} + penyelaras ${p(bd[1], .5)} + ambang ${p(bd[2], .5)} + potongan/inferensi ${p(bd[3], .5)} ms")
             for ((k, v) in latErrBy) append(" · salah[$k] p50 ${p(v, .5)} p95 ${p(v, .95)}")
             append(" · lompat→posisi ketemu (audio) p50 ${p(latJump, .5)} p95 ${p(latJump, .95)} ms")
         }
@@ -113,6 +121,8 @@ class HarnessTest {
                 if (it is RecitationEvent.WordError) it.wordId else (it as RecitationEvent.WordSkipped).wordId }.toSet()
             val flaggedSus = events.filterIsInstance<RecitationEvent.WordSuspect>().map { it.wordId }.toSet()
             val sounded = events.filterIsInstance<RecitationEvent.CorrectionPlayed>().map { it.wordId }.toSet()
+            val opened = events.filterIsInstance<RecitationEvent.WordOpened>().map { it.wordId }.toSet()
+            val retracted = events.filterIsInstance<RecitationEvent.WordRetracted>().map { it.wordId }.toSet()
             val labeled = labels.keys.filter { it.toIntOrNull() != null }.map { it.toInt() }.toSet()
             // false alarms over words actually recited correctly
             for (w in seq.filter { it >= 0 && it in r[0]..r[1] && it !in labeled }.toSet()) {
@@ -120,13 +130,15 @@ class HarnessTest {
                 val fk = res.faByKind.getOrPut(kind) { IntArray(2) }; fk[0]++
                 if (mushaf.words[w].id in flaggedErr) { res.faError++; fk[1]++; if (w == r[0]) res.faFirst++ }
                 if (mushaf.words[w].id in sounded) res.faSound++
+                if (mushaf.words[w].id in opened) { res.openOk++; if (mushaf.words[w].id in retracted) res.retractOk++ }
                 if (kind == "long") { res.longOk += w; if (mushaf.words[w].id in flaggedErr) res.longFalse += w }
                 if (mushaf.words[w].id in flaggedSus && mushaf.words[w].id !in flaggedErr) res.faSuspect++
             }
             // §6 word end -> word revealed, on synthetic correct readings (natural clips have no word timings)
             if (kind == "correct") for ((i, w) in seq.withIndex()) {
                 val end = ends.getOrNull(i) ?: continue
-                events.firstOrNull { it is RecitationEvent.WordConfirmed && it.wordId == mushaf.words[w].id }?.let { res.latReveal += avail(it.t) - end }
+                events.firstOrNull { (it is RecitationEvent.WordConfirmed || it is RecitationEvent.WordOpened) && "$it".contains("wordId=${mushaf.words[w].id},") }
+                    ?.let { res.latReveal += avail(it.t) - end }
             }
             when (kind) {
                 "long" -> {
@@ -141,13 +153,24 @@ class HarnessTest {
                     val id = mushaf.words[w].id
                     res.hit(kind, id in flaggedErr)
                     res.soundRecall.getOrPut(kind) { IntArray(2) }.let { it[0] += if (id in sounded) 1 else 0; it[1]++ }
+                    if (id in opened) { res.openErr++; if (id in retracted) res.retractErr++ }
                     // deviation starts when the previous word ends
                     val prevIdx = seq.indexOfFirst { it == w - 1 }
                     val dev = if (prevIdx >= 0) ends[prevIdx]?.toLong() else null
                     if (dev != null) {
                         events.firstOrNull { (it is RecitationEvent.WordSuspect && it.wordId == id) }?.let { res.latSuspect += avail(it.t) - dev }
-                        events.firstOrNull { (it is RecitationEvent.WordError && it.wordId == id) || (it is RecitationEvent.WordSkipped && it.wordId == id) }
-                            ?.let { res.latError += avail(it.t) - dev; res.latErrBy.getOrPut(kind) { ArrayList() } += avail(it.t) - dev }
+                        val mark = events.firstOrNull { (it is RecitationEvent.WordError && it.wordId == id) || (it is RecitationEvent.WordSkipped && it.wordId == id) }
+                        mark?.let { res.latError += avail(it.t) - dev; res.latErrBy.getOrPut(kind) { ArrayList() } += avail(it.t) - dev }
+                        val sound = events.firstOrNull { it is RecitationEvent.CorrectionPlayed && it.wordId == id }
+                        // first letter after the deviation that is not the previous word's late letter
+                        val prevSkel = mushaf.words[w - 1].letters
+                        val evid = ((dev / 80).toInt() until frames).firstOrNull { f -> var am = 0
+                            for (k in 0..blank) if (lp[f * (blank + 1) + k] > lp[f * (blank + 1) + am]) am = k
+                            am != blank && Skeleton.of(vocab[am]).let { it.isNotEmpty() && it !in prevSkel } }?.let { (it + 1) * 80L }
+                        if (sound != null && mark != null && evid != null && mark.t <= sound.t) {
+                            res.latSound += avail(sound.t) - dev
+                            res.bd[0] += evid - dev; res.bd[1] += maxOf(0, mark.t - evid); res.bd[2] += sound.t - mark.t; res.bd[3] += avail(sound.t) - sound.t
+                        }
                     }
                 }
                 "jump" -> {
@@ -208,7 +231,8 @@ class HarnessTest {
         val results = ArrayList<Result>()
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
         val configs = if (!grid) listOf(SessionConfig(correction = CorrectionMode.LANGSUNG) to "ketat",
-            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar") else buildList {
+            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG) to "lancar",
+            SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, fastSound = true) to "lancar-cepat") else buildList {
             for (jw in listOf(0, 1, 2)) for (jl in listOf(3, 5)) {
                 add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpWords = jw, jumpLetters = jl) to "kata=$jw huruf=$jl")
             }

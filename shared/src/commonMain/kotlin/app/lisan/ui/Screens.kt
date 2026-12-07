@@ -259,6 +259,10 @@ fun SettingsScreen(app: AppState) {
             if (app.debugOverlay) BasicText("Overlay debug aktif", style = ui(13.sp, 500, C.accentText))
             Group("Koreksi suara") {
                 Segmented(listOf("Langsung", "Di akhir ayat", "Mati"), s.correction.ordinal) { app.update(s.copy(correction = CorrectionMode.entries[it])) }
+                Label("Kecepatan koreksi suara")
+                Segmented(listOf("Hati-hati", "Cepat (mengikuti tanda merah)"), if (s.fastSound) 1 else 0) { app.update(s.copy(fastSound = it == 1)) }
+                Label(if (s.fastSound) "Suara berbunyi untuk setiap tanda merah. Lebih cepat, lebih sering keliru."
+                    else "Suara hanya berbunyi bila kesalahannya jelas. Tanda merah tetap muncul lebih dulu.")
                 Label("Volume suara koreksi")
                 Slider(s.volume, { app.update(s.copy(volume = it)) }, colors = sliderColors())
             }

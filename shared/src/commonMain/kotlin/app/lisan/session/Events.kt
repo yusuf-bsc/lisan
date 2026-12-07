@@ -6,6 +6,8 @@ enum class ErrorKind { SUBSTITUTION, HARAKAT, LETTER }
 sealed interface RecitationEvent {
     val t: Long
     data class WordConfirmed(val wordId: String, override val t: Long) : RecitationEvent
+    data class WordOpened(val wordId: String, override val t: Long) : RecitationEvent    // shown before it is confirmed
+    data class WordRetracted(val wordId: String, override val t: Long) : RecitationEvent // ... and taken back (Ragu/Salah)
     data class WordSuspect(val wordId: String, val score: Float, override val t: Long) : RecitationEvent
     data class WordError(val wordId: String, val kind: ErrorKind, val heard: String?, override val t: Long) : RecitationEvent
     data class WordSkipped(val wordId: String, override val t: Long) : RecitationEvent
