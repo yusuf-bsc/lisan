@@ -49,6 +49,7 @@ class Summary(
     val recording: ShortArray,     // 16 kHz session audio, memory only, for "Bacaanmu"
     val notes: Map<Int, String> = emptyMap(), // Ketat: makhraj letters per word (not errors)
     val tajwid: List<TajwidNote> = emptyList(), // per-ayah automatic tajwid notes (can be wrong)
+    val waqf: Map<Int, String> = emptyMap(),    // waqf / ibtida' notes per word (no sound)
 )
 
 /** Local session log for diagnosis (no audio): one JSON line per inference step and per event, pulled over adb. */
@@ -223,7 +224,7 @@ class Murojaah(
         recording.clear()
         return Summary(label, session.wordsRead, session.errors.toList(), session.hintsUsed.size, session.selfCorrected.size,
             score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec,
-            notes = session.notes.toMap(), tajwid = tajwidNotes.value)
+            notes = session.notes.toMap(), tajwid = tajwidNotes.value, waqf = session.waqfNotes.toMap())
     }
 }
 

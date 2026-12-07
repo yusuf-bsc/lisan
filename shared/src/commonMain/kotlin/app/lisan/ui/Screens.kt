@@ -198,6 +198,20 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
                 Spacer(Modifier.height(8.dp))
                 if (s.errors.isEmpty()) BasicText("Tidak ada kesalahan yang tercatat.", style = ui(14.sp, 400, C.text2))
             }
+            if (s.waqf.isNotEmpty()) item {
+                Spacer(Modifier.height(16.dp))
+                BasicText("Catatan waqaf & ibtida' (otomatis, bisa keliru)", Modifier.semantics { heading() }, style = ui(17.sp, 600, C.text))
+                Spacer(Modifier.height(8.dp))
+                for ((w, kind) in s.waqf) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Rtl { BasicText(m.words[w].text, style = arabic(20.sp, C.text, 30.sp)) }
+                    BasicText("  Ayat ${m.words[w].ayah} · " + when (kind) {
+                        "berhenti_la" -> "berhenti di tanda لا (sebaiknya disambung)"
+                        "lewat_lazim" -> "tidak berhenti di waqaf lazim (مـ)"
+                        "tengah_kata" -> "berhenti di tengah kata"
+                        else -> "memulai dari tengah kalimat sesudah berhenti (sebaiknya mengulang dari tempat yang pantas)"
+                    }, style = ui(13.sp, 400, C.text2))
+                }
+            }
             if (s.tajwid.isNotEmpty()) item {
                 Spacer(Modifier.height(16.dp))
                 BasicText("Catatan tajwid (otomatis, bisa keliru)", Modifier.semantics { heading() }, style = ui(17.sp, 600, C.text))

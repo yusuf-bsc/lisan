@@ -32,6 +32,8 @@ class Word(
     val ayah = verseKey.substringAfter(':').toInt()
     /** File key of the reciter's word audio. */
     val audioKey get() = "${surah.pad()}_${ayah.pad()}_${position.pad()}"
+    /** Waqf mark after the word (Uthmani text): ۖ صلى, ۗ قلى, ۚ ج, ۛ معانقة, ۙ لا, ۘ لازم; null if none. */
+    val waqf: Char? get() = text.trimEnd().lastOrNull()?.takeIf { it in "ۖۗۘۙۚۛ" }
 }
 
 private fun Int.pad() = toString().padStart(3, '0')

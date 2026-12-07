@@ -59,6 +59,7 @@ class HarnessTest {
         val repeatCausedClips get() = soundsAfterPause["repeat_nat"].orEmpty().filter { (clip, ws) ->
             (ws - soundsAfterPause["pause_nat"].orEmpty()[clip].orEmpty()).isNotEmpty() }.keys
         val repeatCaused get() = repeatCausedClips.size
+        val waqfLong = ArrayList<String>() // waqf notes in whole-surah sessions of correct recitation (all false)
         var makhrajOk = 0 // Ketat makhraj notes on words read correctly (native reciters: all false)
         var openOk = 0; var retractOk = 0; var openErr = 0; var retractErr = 0 // optimistic reveal: correct / wrong words
         val latSound = ArrayList<Long>()
@@ -75,7 +76,7 @@ class HarnessTest {
             append("| FA salah ${"%.1f".format(100.0 * faError / maxOf(1, okWords))}% ragu ${"%.1f".format(100.0 * faSuspect / maxOf(1, okWords))}% ($okWords kata)")
             append(" (kata pertama $faFirst; per jenis ${faByKind.entries.joinToString(" ") { (k, v) -> "$k ${"%.1f".format(100.0 * v[1] / maxOf(1, v[0]))}%" }})")
             for ((k, v) in repeats) append(" | $k: bunyi ${v[1]}/${v[0]}, sesudah jeda ${v[2]}, tanda di bagian ulang ${v[3]}")
-            if (long[0] > 0) append(" | SESI PANJANG ${long[0]}: lompat palsu ${long[1]}, petunjuk ${long[2]}, selesai ${long[3]}")
+            if (long[0] > 0) append(" | SESI PANJANG ${long[0]}: lompat palsu ${long[1]}, petunjuk ${long[2]}, selesai ${long[3]}, catatan waqaf ${waqfLong.size} $waqfLong")
             append(" | AKIBAT ULANGAN (vs kontrol) $repeatCaused/${repeats["repeat_nat"]?.get(0) ?: 0} ${repeatCausedClips.sorted()}")
             append(" | latensi ragu p50 ${p(latSuspect, .5)} p95 ${p(latSuspect, .95)} · salah p50 ${p(latError, .5)} p95 ${p(latError, .95)} ms")
             append(" · akhir kata→terbuka p50 ${p(latReveal, .5)} p95 ${p(latReveal, .95)} ms")
@@ -150,6 +151,7 @@ class HarnessTest {
                     res.long[1] += events.count { it is RecitationEvent.PositionJump }
                     res.long[2] += events.count { it is RecitationEvent.Stall }
                     if (s.uiState.value.finished) res.long[3]++
+                    s.waqfNotes.forEach { (w, k) -> res.waqfLong += "${mushaf.words[w].verseKey}#${mushaf.words[w].position}:$k" }
                     if (File(dir, "DEBUG").exists()) events.filter { it is RecitationEvent.PositionJump || it is RecitationEvent.WordError || it is RecitationEvent.Stall }
                         .forEach { e -> debug.appendLine("LONG ${c["clip"]} " + "$e".replace(Regex("(wordId|from|to)=([0-9]+)")) { m -> m.groupValues[1] + "=" + (mushaf.indexOf[m.groupValues[2]]!! - r[0]) }) }
                 }

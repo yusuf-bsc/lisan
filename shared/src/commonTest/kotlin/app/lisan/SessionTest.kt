@@ -27,12 +27,12 @@ class SessionTest {
     )
     private val verse = listOf("1:1", "1:1", "1:1", "1:2", "1:2", "1:2", "1:2", "1:3", "1:3", "1:3", "1:3")
 
-    private fun mushaf(): Mushaf {
+    private fun mushaf(marks: Map<Int, Char> = emptyMap()): Mushaf {
         val pos = HashMap<String, Int>()
         val ws = wordTokens.indices.joinToString(",") { i ->
             val p = pos.merge(verse[i], 1, Int::plus)!!
             """{"id":${100 + i},"verse_key":"${verse[i]}","position":$p,"page_number":1,"line_number":${1 + i / 4},
-               "char_type_name":"word","code_v2":"x","text_uthmani":"w$i","tokens":[${wordTokens[i].joinToString(",")}],
+               "char_type_name":"word","code_v2":"x","text_uthmani":"w$i${marks[i]?.let { " $it" } ?: ""}","tokens":[${wordTokens[i].joinToString(",")}],
                "norm":"${wordTokens[i].joinToString("") { vocab[it].replace("▁", "") }}"}"""
         }
         return Mushaf("""{"pages":[1],"surahs":[{"id":1,"name_arabic":"x","name":"x","name_id":"x","verses":3}],
@@ -52,9 +52,9 @@ class SessionTest {
 
     private class Run(val session: Session, val events: List<RecitationEvent>)
 
-    private fun run(frames: List<FloatArray>, cfg: SessionConfig = SessionConfig(correction = CorrectionMode.MATI)): Run {
+    private fun run(frames: List<FloatArray>, cfg: SessionConfig = SessionConfig(correction = CorrectionMode.MATI), marks: Map<Int, Char> = emptyMap()): Run {
         val ev = ArrayList<RecitationEvent>()
-        val s = Session(mushaf(), 0..10, vocab, blank, null, cfg) { ev += it }
+        val s = Session(mushaf(marks), 0..10, vocab, blank, null, cfg) { ev += it }
         val all = frames + List(10) { frame(blank) }
         all.forEachIndexed { i, f -> s.onFrame(f, 0, i * 80L, i.toLong()) }
         return Run(s, ev)
@@ -101,6 +101,35 @@ class SessionTest {
         val lancar = run(frames, SessionConfig(strict = false, correction = CorrectionMode.MATI))
         assertEquals(WordState.REVEALED, lancar.session.states[4])
         assertTrue(lancar.session.notes.isEmpty())
+    }
+
+    // waqf notes (no sound): 1:2 = w3 w4 w5 w6, a breath stop = 20 silent frames (1.6 s)
+    private val stop = List(20) { frame(blank) }
+
+    @Test fun stopAtLaMarkIsNoted() {
+        val r = run(say(w(0), w(1), w(2), w(3), w(4)) + stop + say(w(5), w(6), w(7)), marks = mapOf(4 to 'ۙ'))
+        assertEquals(mapOf(4 to "berhenti_la"), r.session.waqfNotes.toMap())
+    }
+
+    @Test fun readingThroughLazimIsNotedStoppingIsNot() {
+        val through = run(say(w(0), w(1), w(2), w(3), w(4), w(5), w(6)), marks = mapOf(4 to 'ۘ'))
+        assertEquals(mapOf(4 to "lewat_lazim"), through.session.waqfNotes.toMap())
+        val stopped = run(say(w(0), w(1), w(2), w(3), w(4)) + stop + say(w(5), w(6)), marks = mapOf(4 to 'ۘ'))
+        assertTrue(stopped.session.waqfNotes.isEmpty(), stopped.session.waqfNotes.toString())
+    }
+
+    @Test fun ibtidaFromMidSentenceOnlyWhenNotGoingBack() {
+        val on = run(say(w(0), w(1), w(2), w(3), w(4)) + stop + say(w(5), w(6)))
+        assertEquals(mapOf(5 to "ibtida"), on.session.waqfNotes.toMap())
+        val back = run(say(w(0), w(1), w(2), w(3), w(4)) + stop + say(w(3), w(4), w(5), w(6)))
+        assertTrue(back.session.waqfNotes.isEmpty(), back.session.waqfNotes.toString())
+        val atAyahEnd = run(say(w(0), w(1), w(2)) + stop + say(w(3), w(4)))
+        assertTrue(atAyahEnd.session.waqfNotes.isEmpty())
+    }
+
+    @Test fun stopInsideAWordIsNoted() {
+        val r = run(say(w(0), w(1), w(2)) + listOf(frame(6), frame(blank)) + stop + say(intArrayOf(7, 10), w(4), w(5)))
+        assertEquals("tengah_kata", r.session.waqfNotes[3], r.session.waqfNotes.toString())
     }
 
     @Test fun repeatingBackIsNotAnError() {

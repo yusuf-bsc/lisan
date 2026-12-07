@@ -107,6 +107,11 @@ class Session(
     private val errorKind = HashMap<Int, ErrorKind>()
     val errors = ArrayList<ErrorRecord>()
     val notes = LinkedHashMap<Int, String>() // Ketat: word -> letters said with an imperfect makhraj (no sound)
+    /** Waqf and ibtida' notes (no sound, summary only): word index -> kind, docs/ADR/0017. */
+    val waqfNotes = LinkedHashMap<Int, String>()
+    private var stopAfter = -1       // last word read before the newest stop (silence >= STOP_MS by the mic level)
+    private var stopOpen = false     // a stop happened and nothing new was read since
+    private var stopped = false      // the current silence was already counted as a stop
     /** An ayah read through for the first time: its audio span (ms) for the per-ayah tajwid notes. */
     var onAyahRead: ((verseKey: String, startMs: Long, endMs: Long) -> Unit)? = null
     private val ayahFirstMs = HashMap<String, Long>()
@@ -269,6 +274,18 @@ class Session(
         // 4. silence: Di akhir ayat corrections, hints like a teacher, end of the range
         val silentMs = if (lastVoicedMs < 0) snap.blankRun * 80L else minOf(snap.blankRun * 80L, tMs - lastVoicedMs)
         if (snap.blankRun == 1) silentSinceMs = tMs
+        // waqf (docs/ADR/0017): a stop is silence of STOP_MS by the mic level after something was read
+        if (silentMs < STOP_MS) stopped = false
+        else if (!stopped && front >= base) {
+            stopped = true
+            // in the first half of a word only: at a word's end the aligner may still lack its last letters (harness)
+            val inWord = snap.word >= 0 && !snap.inFiller && snap.tokensDone in 1..snap.tokensTotal / 2 && base + snap.word > front
+            if (inWord) waqfNotes.putIfAbsent(base + snap.word, "tengah_kata")
+            else {
+                stopAfter = front; stopOpen = true
+                if (words[front].waqf == 'ۙ') waqfNotes.putIfAbsent(front, "berhenti_la")
+            }
+        }
         val at = readTo()
         if (queued.isNotEmpty() && silentMs >= 400 && isAyahEnd(at)) { correct(queued.toList(), queued.first(), tMs); queued.clear() }
         val gated = correctingWord >= 0 || nowNs() < gateEndNs
@@ -343,6 +360,7 @@ class Session(
         when (seg.kind) {
             Aligner.Kind.BACK -> { // repeat candidate; becomes a repeat once 2 words after it are read
                 if (isAyahEnd(front) && ayahStartAbs[w] == ayahStartAbs[front]) endRepeats++
+                stopOpen = false // went back after the stop: a proper ibtida'
                 lastWord = w - 1
                 pendingBack = seg; pendingBackWords = 0
                 return
@@ -482,6 +500,10 @@ class Session(
             }
         }
         stallLevel = 0
+        if (w > base && w - 1 != stopAfter && words[w - 1].waqf == 'ۘ' && w - 1 in confirmed) waqfNotes.putIfAbsent(w - 1, "lewat_lazim")
+        // stopped where there is no waqf mark, mid-ayah, then went straight on: ibtida' from mid-sentence
+        if (stopOpen && w == stopAfter + 1 && !isAyahEnd(stopAfter) && words[stopAfter].waqf == null) waqfNotes.putIfAbsent(w, "ibtida")
+        stopOpen = false
         if (awaitingRepeat in 0 until w) awaitingRepeat = -1 // reading on without repeating: never replay (§5.4)
         if (holding) heldOk += w
         spotter.reset(w + 1 - base); spotting = true
@@ -620,6 +642,7 @@ class Session(
 
     private companion object {
         const val SPOT_FRAMES = 40
+        const val STOP_MS = 1100 // a breath stop (waqf); shorter gaps are part of connected reading
         const val MASKED = -30f // log-prob of a token the playing reciter is known to say
         val ISTIADZAH = listOf("اعوذ", "بالله", "من", "الشيطان", "الرجيم")
         val BASMALAH = listOf("بسم", "الله", "الرحمن", "الرحيم")
