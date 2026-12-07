@@ -1,5 +1,7 @@
 package app.lisan.ui
 
+import androidx.compose.foundation.layout.heightIn
+import app.lisan.data.KOTA
 import app.lisan.data.PackList
 import app.lisan.tajwid.text
 import androidx.compose.foundation.background
@@ -276,6 +278,37 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
     }
 }
 
+/** Optional name for the greeting. */
+@Composable
+internal fun NamaField(value: String, onChange: (String) -> Unit) {
+    BasicTextField(value, { onChange(it.take(30)) }, Modifier.fillMaxWidth().height(48.dp).background(C.surface2, RoundedCornerShape(12.dp))
+        .padding(horizontal = 14.dp, vertical = 13.dp), textStyle = ui(16.sp, 400, C.text), cursorBrush = SolidColor(C.accent), singleLine = true)
+}
+
+/** City for the prayer times: a row that opens a searchable list (KOTA). */
+@Composable
+internal fun KotaPicker(selected: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var q by remember { mutableStateOf("") }
+    Row(Modifier.fillMaxWidth().height(48.dp).background(C.surface2, RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = !open }
+        .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(selected, Modifier.weight(1f), style = ui(16.sp, 500, C.text))
+        BasicText(if (open) "Tutup" else "Ganti", style = ui(14.sp, 600, C.accentText))
+    }
+    if (open) Column(Modifier.fillMaxWidth().background(C.surface1, RoundedCornerShape(12.dp)).padding(8.dp)) {
+        BasicTextField(q, { q = it }, Modifier.fillMaxWidth().height(44.dp).background(C.surface2, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
+            textStyle = ui(15.sp, 400, C.text), cursorBrush = SolidColor(C.accent), singleLine = true)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+            items(KOTA.filter { q.isBlank() || it.nama.contains(q.trim(), true) }) { k ->
+                Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { onPick(k.nama); open = false; q = "" }.padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    BasicText(k.nama + when (k.utc) { 7 -> " · WIB"; 8 -> " · WITA"; else -> " · WIT" }, style = ui(15.sp, if (k.nama == selected) 700 else 400, C.text))
+                }
+            }
+        }
+    }
+}
+
 /** A juz not installed yet: download on tap (only then is there any network), then the app reloads with it. */
 @Composable
 private fun PackRow(app: AppState, scope: CoroutineScope, no: String, title: String, info: String, pack: PackList.Pack) {
@@ -363,7 +396,15 @@ fun SettingsScreen(app: AppState) {
             Group("Tampilan") {
                 Label("Ukuran teks mushaf")
                 Slider(s.textScale, { app.update(s.copy(textScale = it)) }, valueRange = 0.85f..1.15f, colors = sliderColors())
-                Toggle("Tema layar depan ikuti waktu salat", s.fixedSky < 0) { app.update(s.copy(fixedSky = if (it) -1 else Sky.at(app.deps.localHour()).ordinal)) }
+                Toggle("Tema layar depan ikuti waktu salat", s.fixedSky < 0) {
+                    app.update(s.copy(fixedSky = if (it) -1 else app.waktu(app.deps.wallClockMs()).first.ordinal))
+                }
+            }
+            Group("Sapaan & waktu salat") {
+                Label("Nama (opsional)")
+                NamaField(s.nama) { app.update(app.settings.copy(nama = it)) }
+                Label("Kota untuk waktu salat (dihitung di HP, tanpa lokasi dan internet)")
+                KotaPicker(s.kota) { app.update(app.settings.copy(kota = it)) }
             }
             Group("Penyimak") {
                 Label("Model suara offline · terpasang di HP · 166 MB")
@@ -448,7 +489,7 @@ fun OnboardingScreen(app: AppState) {
     var step by remember { mutableStateOf(if (app.deps.hasMic()) 1 else 0) }
     var retry by remember { mutableStateOf(0) }
     if (step == 1) LaunchedEffect(retry) { app.ensureRecognizer() }
-    Column(Modifier.fillMaxSize().background(Sky.ISYA.stops[1]).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B1533)).systemBarsPadding()) {
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().background(Color(0xB30B0B0C), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -463,6 +504,11 @@ fun OnboardingScreen(app: AppState) {
                 BasicText("Menyiapkan penyimak", style = ui(24.sp, 700, Color.White))
                 BasicText("Penyimak dan suara koreksi Juz 30 sudah ada di aplikasi. Lisan sedang memasangnya di HP, sekali saja.",
                     style = ui(16.sp, 400, C.text2, 24.sp))
+                // while it installs: the greeting and the city for the prayer times (both can be changed in Pengaturan)
+                BasicText("Nama untuk sapaan (opsional)", style = ui(13.sp, 500, C.text2))
+                NamaField(app.settings.nama) { app.update(app.settings.copy(nama = it)) }
+                BasicText("Kota untuk waktu salat", style = ui(13.sp, 500, C.text2))
+                KotaPicker(app.settings.kota) { app.update(app.settings.copy(kota = it)) }
                 val err = app.prepareError
                 Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0x26FFFFFF), RoundedCornerShape(4.dp))) {
                     Box(Modifier.fillMaxWidth(app.prepareProgress.coerceIn(0f, 1f)).height(8.dp).background(if (err != null) C.dangerSoft else C.accent, RoundedCornerShape(4.dp)))

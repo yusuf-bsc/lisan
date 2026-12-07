@@ -19,6 +19,8 @@ kotlin {
             implementation(compose.components.resources)
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            implementation("com.batoulapps.adhan:adhan2:0.0.5") // prayer times offline (MIT), docs/ADR/0020
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
         }
         androidMain.dependencies {
             implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")

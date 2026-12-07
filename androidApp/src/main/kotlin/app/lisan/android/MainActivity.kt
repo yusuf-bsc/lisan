@@ -19,6 +19,10 @@ import app.lisan.data.loadMushaf
 import app.lisan.data.loadPackList
 import app.lisan.platform.JuzPacks
 import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.res.painterResource
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,7 +42,6 @@ import app.lisan.ui.LisanApp
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -50,6 +53,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // drawn behind the bars (home images reach the top); light icons by default, the home switches per image
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.BLACK))
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             val mushaf = loadMushaf(JuzPacks.texts(applicationContext) { File(it, "juz${it.name}.json") })
@@ -70,6 +75,9 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.IO) { runCatching { JuzPacks.download(applicationContext, packs?.base.orEmpty(), p, onProgress) } }
                 },
                 restart = { recreate() },
+                latar = { w -> painterResource(LATAR[w.ordinal]) },
+                statusBarDarkIcons = { dark -> WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = dark },
+                forceWaktu = intent.getIntExtra("waktu", -1).takeIf { debuggable && it in 0..5 },
                 pageFont = { page -> pageFonts.getOrPut(page) { JuzPacks.pageFont(applicationContext, page)?.let { FontFamily(Font(it)) } } },
                 tajwidModel = { tajwidModel },
                 isHot = { OrtTajwidModel.isHot(applicationContext) },
@@ -81,7 +89,6 @@ class MainActivity : ComponentActivity() {
                 prepare = { progress -> prepare(progress) },
                 vibrate = { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, 120)) },
                 wallClockMs = { System.currentTimeMillis() },
-                localHour = { Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) + it.get(Calendar.MINUTE) / 60.0 } },
                 localEpochDay = { ms -> (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L },
                 reducedMotion = { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f },
                 openLog = { if (debuggable) FileSessionLog(File(getExternalFilesDir(null), "sessions")) else null },
@@ -108,6 +115,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private val pageFonts = HashMap<Int, FontFamily?>() // QCF fonts of downloaded pages
+
+    // home backgrounds per Waktu (design/assets/latar, re-encoded JPEG q90: design/HANDOFF.md)
+    private val LATAR = intArrayOf(R.drawable.beranda_subuh, R.drawable.beranda_zhuhur, R.drawable.beranda_ashar,
+        R.drawable.beranda_maghrib, R.drawable.beranda_isya, R.drawable.beranda_sepertiga_malam)
 
     // tajweed-v2 for the per-ayah notes: loaded on first use (on the notes thread), kept for the app's life
     private val tajwidModel by lazy { runCatching { OrtTajwidModel(OrtTajwidModel.file(applicationContext).path) }.getOrNull() }

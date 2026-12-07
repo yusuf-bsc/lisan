@@ -17,6 +17,8 @@ tertulis dari pemegang hak, dan simpan jawaban itu (email/PDF) di luar repo.
 | Font Inter | APK | SIL OFL 1.1 | [ ] Sertakan teks OFL. |
 | ONNX Runtime, Kotlin, Compose Multiplatform, SQLDelight, kotlinx.*, AndroidX | APK | MIT / Apache-2.0 | [ ] Layar "Lisensi pihak ketiga" (bisa dihasilkan plugin lisensi Gradle). |
 | EveryAyah (Husary, Qahtani), audio uji | hanya di PC (`.cache/`, `public/bench-audio/`) | tidak disebarkan | [ ] Pastikan tidak ada audio uji di APK, repo, atau Release. |
+| Gambar latar Beranda (6 waktu, `design/assets/latar/` → `res/drawable-nodpi/beranda_*.jpg`) | APK (±0,5 MB) | **diisi pemilik**: asal/pembuat: ______; lisensi: ______; bukti izin: ______ | [ ] Isi asal dan lisensi. Bila gambar dibuat dengan alat AI, catat alatnya dan syarat lisensi keluarannya. [ ] Atribusi di Tentang/README bila lisensinya meminta. |
+| Pustaka waktu salat adhan2 (Batoul Apps) | APK | MIT | [ ] Sertakan pemberitahuan MIT di "Lisensi pihak ketiga". |
 | Daftar logat (`logat.json`), mutasyabihat, teks catatan tajwid/waqaf | APK, paket | buatan sendiri, otomatis | [ ] **Ditinjau ustadz**, lalu ubah `"status"` di `logat.json`. |
 
 ## 2. Bila izin audio tidak didapat

@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import app.lisan.asr.Recognizer
 import app.lisan.data.Logat
 import app.lisan.data.PackList
+import app.lisan.data.Waktu
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontFamily
@@ -44,7 +46,6 @@ class AppDeps(
     val prepare: suspend (onProgress: (Float) -> Unit) -> Recognizer,
     val vibrate: () -> Unit,
     val wallClockMs: () -> Long,
-    val localHour: () -> Double,
     /** Local calendar day (days since 1970-01-01) of a wall-clock time. */
     val localEpochDay: (wallMs: Long) -> Long,
     val reducedMotion: () -> Boolean,
@@ -56,6 +57,10 @@ class AppDeps(
     val download: suspend (PackList.Pack, onProgress: (Float) -> Unit) -> Result<Unit> = { _, _ -> Result.failure(UnsupportedOperationException()) },
     val restart: () -> Unit = {},
     val pageFont: (page: Int) -> FontFamily? = { null }, // QCF page fonts of downloaded juz
+    // home background (design/HANDOFF.md): the period's image from the platform (res/drawable-nodpi), status bar icons
+    val latar: @Composable (Waktu) -> Painter? = { null },
+    val statusBarDarkIcons: (Boolean) -> Unit = {},
+    val forceWaktu: Int? = null, // debug builds: `--ei waktu 0..5` shows one variant (screenshots)
 )
 
 data class Settings(
@@ -65,7 +70,9 @@ data class Settings(
     val hideAyahNumbers: Boolean = true,
     val vibrate: Boolean = true,
     val textScale: Float = 1f,
-    val fixedSky: Int = -1,     // -1 follows the prayer time, otherwise index into Sky.entries
+    val fixedSky: Int = -1,     // -1 follows the prayer times, otherwise index into Waktu.entries (one fixed home variant)
+    val nama: String = "",      // optional, for the greeting
+    val kota: String = "Jakarta", // prayer times for the home background (KOTA; no location permission)
     val readMode: Boolean = false, // Mode Baca (text visible) instead of Hafalan; last choice is kept
     val stallMidMs: Int = 3000,    // silence before a hint, mid-ayah
     val stallAyahMs: Int = 4000,   // silence before a hint, at an ayah end (waqf)
@@ -89,6 +96,8 @@ data class Settings(
                 vibrate = g("vibrate")?.toBoolean() ?: d.vibrate,
                 textScale = g("textScale")?.toFloat() ?: d.textScale,
                 fixedSky = g("fixedSky")?.toInt() ?: d.fixedSky,
+                nama = g("nama") ?: d.nama,
+                kota = g("kota") ?: d.kota,
                 readMode = g("readMode")?.toBoolean() ?: d.readMode,
                 stallMidMs = g("stallMidMs")?.toInt() ?: d.stallMidMs,
                 stallAyahMs = g("stallAyahMs")?.toInt() ?: d.stallAyahMs,
@@ -104,6 +113,7 @@ data class Settings(
             q.putSetting("strict", strict.toString()); q.putSetting("hideAyahNumbers", hideAyahNumbers.toString())
             q.putSetting("vibrate", vibrate.toString()); q.putSetting("textScale", textScale.toString())
             q.putSetting("fixedSky", fixedSky.toString()); q.putSetting("readMode", readMode.toString())
+            q.putSetting("nama", nama); q.putSetting("kota", kota)
             q.putSetting("stallMidMs", stallMidMs.toString()); q.putSetting("stallAyahMs", stallAyahMs.toString())
             q.putSetting("onboarded", onboarded.toString())
         }
