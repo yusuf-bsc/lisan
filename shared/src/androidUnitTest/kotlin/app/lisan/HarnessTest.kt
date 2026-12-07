@@ -229,15 +229,15 @@ class HarnessTest {
         debug.clear()
         val mushaf = Mushaf(File("src/commonMain/composeResources/files/juz30.json").readText())
         val logat = Logat(File("src/commonMain/composeResources/files/logat.json").readText()).also { Skeleton.close = it.pairs }
-        fun cfg(strict: Boolean, fast: Boolean = false) = (if (strict) logat.ketat else logat.lancar).let { t ->
-            SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, fastSound = fast, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah) }
+        fun cfg(strict: Boolean) = (if (strict) logat.ketat else logat.lancar).let { t ->
+            SessionConfig(strict = strict, correction = CorrectionMode.LANGSUNG, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah) }
         val vocab = Json.parseToJsonElement(File(modelDir, "quran_ctc_tokens.json").readText()).jsonObject["tokens"]!!
             .jsonArray.map { it.jsonPrimitive.content }.take(1024)
         val cases = Json.parseToJsonElement(cf.readText()).jsonArray.map { it.jsonObject }
         val out = StringBuilder()
         val results = ArrayList<Result>()
         val grid = System.getProperty("harness.grid") != null || File(dir, "GRID").exists()
-        val configs = if (!grid) listOf(cfg(true) to "ketat", cfg(false) to "lancar", cfg(false, fast = true) to "lancar-cepat") else buildList {
+        val configs = if (!grid) listOf(cfg(true) to "ketat", cfg(false) to "lancar") else buildList {
             for (jw in listOf(0, 1, 2)) for (jl in listOf(3, 5)) {
                 add(SessionConfig(strict = false, correction = CorrectionMode.LANGSUNG, jumpWords = jw, jumpLetters = jl) to "kata=$jw huruf=$jl")
             }

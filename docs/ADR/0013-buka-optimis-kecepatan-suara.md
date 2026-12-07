@@ -8,9 +8,9 @@
    yang dilewati sudah di bawah itu), sebelum kata selesai diputuskan. Kalau ternyata Ragu, Salah, atau terlewat, kata
    itu ditarik kembali (`WordRetracted`) dan diberi tanda yang sesuai. Kalau terjadi lompat ayat, kata itu disembunyikan
    lagi. Kata 1–2 huruf tidak berubah, karena terbuka bersamaan dengan konfirmasi.
-2. **Kecepatan koreksi suara** (Pengaturan):
-   - Hati-hati (default): suara hanya untuk bukti kuat (ADR 0010).
-   - Cepat (mengikuti tanda merah): setiap tanda merah berbunyi (`soundScore` = ambang Salah).
+2. **Kecepatan koreksi suara:** pilihan "Cepat (mengikuti tanda merah)" sempat dibuat dan diukur (tabel di bawah),
+   lalu **dihapus** (keputusan pemilik, 2026-12-07). Pilihan itu tidak mempercepat suara, hanya menambah suara palsu.
+   Yang berlaku hanya perilaku Hati-hati: suara untuk bukti kuat saja (ADR 0010).
 
 ## Hasil (harness 560 ms)
 
@@ -44,4 +44,3 @@ pipa (potongan + inferensi + antrean di HP yang panas).
 ## Batasan
 
 - Kata yang dibuka lalu ditarik kembali terlihat berkedip.
-- Cepat melewati target suara palsu ≤ 1%.

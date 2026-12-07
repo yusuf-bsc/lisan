@@ -42,8 +42,7 @@ class SessionConfig(
     val jumpLetters: Int = 5,      // ... letters of it already matched
     val jumpWords: Int = 1,        // ... words of it already completed (one word alone may be a substituted word)
     // voice correction only on strong evidence (the red mark uses errorScore / earlyTokens)
-    val fastSound: Boolean = false, // Kecepatan koreksi suara "Cepat": every red mark sounds (default "Hati-hati")
-    val soundScore: Float = if (fastSound) errorScore else -7f, // mean letter goodness of a wrong word
+    val soundScore: Float = -7f,   // mean letter goodness of a wrong word (sounding at the red mark only added false sounds, ADR 0013)
     val soundForeign: Int = 2,     // foreign letters for an early Salah
     val soundSubst: Boolean = true, // the expected word not matched at all (filler path)
     val soundSkip: Boolean = true,  // a skipped word

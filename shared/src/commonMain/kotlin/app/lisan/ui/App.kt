@@ -54,12 +54,11 @@ data class Settings(
     val readMode: Boolean = false, // Mode Baca (text visible) instead of Hafalan; last choice is kept
     val stallMidMs: Int = 3000,    // silence before a hint, mid-ayah
     val stallAyahMs: Int = 4000,   // silence before a hint, at an ayah end (waqf)
-    val fastSound: Boolean = false, // Kecepatan koreksi suara: Hati-hati (strong evidence only) or Cepat (every red mark)
     val onboarded: Boolean = false,
 ) {
     fun session(logat: Logat) = (if (strict) logat.ketat else logat.lancar).let { t ->
         SessionConfig(strict = strict, correction = correction, volume = volume, stallMs = stallMidMs, ayahStallMs = stallAyahMs,
-            hints = !readMode, fastSound = fastSound, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah)
+            hints = !readMode, okScore = t.ok, suspectScore = t.ragu, errorScore = t.salah)
     }
 
     companion object {
@@ -78,7 +77,6 @@ data class Settings(
                 readMode = g("readMode")?.toBoolean() ?: d.readMode,
                 stallMidMs = g("stallMidMs")?.toInt() ?: d.stallMidMs,
                 stallAyahMs = g("stallAyahMs")?.toInt() ?: d.stallAyahMs,
-                fastSound = g("fastSound")?.toBoolean() ?: d.fastSound,
                 onboarded = g("onboarded")?.toBoolean() ?: d.onboarded,
             )
         }
@@ -92,7 +90,7 @@ data class Settings(
             q.putSetting("vibrate", vibrate.toString()); q.putSetting("textScale", textScale.toString())
             q.putSetting("fixedSky", fixedSky.toString()); q.putSetting("readMode", readMode.toString())
             q.putSetting("stallMidMs", stallMidMs.toString()); q.putSetting("stallAyahMs", stallAyahMs.toString())
-            q.putSetting("onboarded", onboarded.toString()); q.putSetting("fastSound", fastSound.toString())
+            q.putSetting("onboarded", onboarded.toString())
         }
     }
 }
