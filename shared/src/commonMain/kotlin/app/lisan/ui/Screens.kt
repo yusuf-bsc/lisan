@@ -288,14 +288,15 @@ private fun PackRow(app: AppState, scope: CoroutineScope, no: String, title: Str
             BasicText(title, style = ui(16.sp, 500, C.text2))
             BasicText(msg ?: if (progress >= 0) "Mengunduh ${(progress * 100).toInt()}%" else info, style = ui(13.sp, 400, C.text2))
         }
-        if (progress < 0) TextButton(if (ready) "Unduh" else "Belum tersedia") {
-            if (!ready) return@TextButton
+        if (progress < 0) Box(Modifier.height(48.dp).clickable(enabled = ready, role = Role.Button) {
             progress = 0f; msg = null
             scope.launch {
                 app.deps.download(pack) { p -> progress = p }
                     .onSuccess { msg = "Terpasang. Memuat ulang…"; app.deps.restart() }
                     .onFailure { progress = -1f; msg = "Gagal: ${it.message ?: "jaringan"}. Ketuk Unduh untuk melanjutkan." }
             }
+        }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            BasicText(if (ready) "Unduh" else "Belum tersedia", style = ui(15.sp, 600, if (ready) C.accentText else C.muted))
         }
     }
 }
