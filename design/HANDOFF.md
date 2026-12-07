@@ -14,8 +14,9 @@ design/
 ├── screens/              PNG @2x tiap layar dan state, urut alur
 └── assets/
     ├── ikon/             16 ikon SVG 24×24, warna currentColor
-    ├── masjid/           siluet masjid 5 waktu salat
-    ├── langit/           bulan sabit, matahari, versi dengan halo
+    ├── latar/            6 gambar latar layar depan per waktu (JPG 768×1344)
+    ├── masjid/           (lama) siluet masjid vektor, tidak dipakai lagi
+    ├── langit/           (lama) bulan dan matahari vektor, tidak dipakai lagi
     └── ornamen/          bingkai kepala surat, contoh An-Naba', ۞
 ```
 
@@ -36,8 +37,9 @@ design/
 | `01-onboarding-1-izin-mikrofon.png` | Izin mikrofon + janji privasi |
 | `01-onboarding-2-unduh-model.png` | Unduh penyimak dan suara koreksi Juz 30, progres |
 | `01-onboarding-2b-unduhan-terhenti.png` | Unduhan terputus, bisa dilanjutkan |
-| `02-beranda-1-subuh.png` … `02-beranda-5-isya.png` | Beranda 5 waktu salat |
+| `02-beranda-1-subuh.png` … `02-beranda-5-isya.png` | Beranda per waktu salat, latar gambar |
 | `02-beranda-5b-isya-jadwal-kosong.png` | Beranda tanpa jadwal |
+| `02-beranda-6-sepertiga-malam.png` | Beranda sepertiga malam terakhir |
 | `03-pilih-rentang.png` | Sheet pilih rentang (Surat / Juz / Halaman) |
 | `03-pilih-rentang-tidak-ditemukan.png` | Pencarian tidak ditemukan |
 | `04-murojaah-1-siap.png` | Semua kata tersembunyi, mic idle |
@@ -150,8 +152,30 @@ Pengaturan "Koreksi suara": **Langsung** (default) / **Di akhir ayat** / **Mati*
 - **Mic**: Idle, Aktif (menyimak, cincin berdenyut + level suara), Dijeda (koreksi diputar), Nonaktif (izin ditolak). Cincin berhenti berdenyut bila `prefers-reduced-motion`.
 - **Pindah ayat (mutasyabihat)**: banner kuning gelap di atas mushaf, menutupi baris kepala surat dan basmalah selama tampil. Tombol "Kembali" mengembalikan posisi ke ayat yang seharusnya.
 - **Ringkasan**: "Bacaanmu" memutar rekaman pengguna tepat di kata itu (buffer sesi disimpan lokal). "Yang benar" memutar suara qari. Daftar bisa di-scroll; tombol "Ulangi bagian yang salah" dan "Selesai" tetap di bawah.
-- **Beranda**: warna langit, bulan/matahari, siluet masjid, dan teks mengikuti waktu salat sekarang (token `sky.*`). Pengaturan "Tema layar depan: tetap" mengunci satu varian.
+- **Beranda**: latar gambar dan warna teks mengikuti waktu sekarang (token `beranda.*`). Pengaturan "Tema layar depan: tetap" mengunci satu varian. Lihat bagian "Latar layar depan per waktu".
 - **Onboarding**: unduhan bisa dilanjutkan dari posisi terakhir bila terputus ("Terhenti di 52%"; angka 52% hanya contoh).
+
+## Latar layar depan per waktu
+
+Layar depan memakai 6 gambar ilustrasi dari `assets/latar/` sebagai latar penuh (`background-size: cover; background-position: center`). Selama gambar dimuat, pakai warna `beranda.*.fallback`.
+
+| Waktu | Berlaku | Gambar | Tinta teks | Status bar |
+| --- | --- | --- | --- | --- |
+| Subuh | Subuh sampai terbit matahari | `beranda-1-subuh.jpg` | putih | terang |
+| Zhuhur | Terbit matahari sampai Ashar (sebelum Zhuhur, pill menulis "Waktu Dhuha") | `beranda-2-zhuhur.jpg` | `#0E2A2A` | gelap |
+| Ashar | Ashar sampai Maghrib | `beranda-3-ashar.jpg` | `#0F2A2C` | gelap |
+| Maghrib | Maghrib sampai Isya | `beranda-4-maghrib.jpg` | `#3A1410` | gelap |
+| Isya | Isya sampai awal sepertiga malam terakhir | `beranda-5-isya.jpg` | putih + bayangan judul | terang |
+| Sepertiga malam | Awal sepertiga malam terakhir sampai Subuh | `beranda-6-sepertiga-malam.jpg` | `#140A2E` | gelap |
+
+- Awal sepertiga malam terakhir = Maghrib + 2/3 × (Subuh esok − Maghrib). Hitung dari jadwal salat lokal yang sama dengan pill waktu.
+- Ganti latar saat batas waktu terlewati selama layar terbuka (cek tiap menit, atau pasang timer ke batas berikutnya). Transisi silang 300 ms, tanpa transisi bila `prefers-reduced-motion`.
+- Tanggal Hijriah ada di dalam **Pill tanggal** berlatar semi-transparan + blur, supaya tetap terbaca di atas bagian gambar yang terang (matahari Subuh, awan Isya).
+- Judul di Isya memakai bayangan gelap tanpa offset (`--beranda-isya-title-shadow`) karena bulan sabit ada di belakang kata "murojaah". Jangan geser atau ubah gambarnya untuk mengakalinya.
+- Kontras teks di atas tiap gambar sudah dihitung dari piksel gambar pada posisi teks (persentil 1–5 terburuk): semua teks ≥ 4,5:1, judul Isya hanya lolos dengan bayangannya. Kalau gambar diganti, hitung ulang.
+- Gambar sumber 768×1344. Di layar 390×844 @3x gambar sedikit diperbesar; bila ada versi beresolusi lebih tinggi (≥ 1290×2796), ganti file dengan nama yang sama.
+- `assets/masjid/` dan `assets/langit/` adalah aset latar versi lama (vektor). Tidak dipakai lagi; boleh dihapus.
+- Di Android (Compose): simpan gambar di `res/drawable-nodpi/` dengan nama tanpa tanda hubung (mis. `beranda_subuh.jpg`), tampilkan dengan `Image(painterResource(...), contentScale = ContentScale.Crop, alignment = Alignment.Center, modifier = Modifier.fillMaxSize())` di lapisan paling bawah. Bayangan judul Isya: `TextStyle(shadow = Shadow(Color(0xB3020C1C), Offset.Zero, blurRadius = 12f))`. Compose hanya menerima satu bayangan per teks, jadi pakai blur 12 tanpa spread dan cek ulang keterbacaan "ah" di depan bulan. Pill tanggal: `Modifier.background(color, RoundedCornerShape(8.dp))`; efek blur latar boleh dilewati di Android < 12 karena warnanya sudah cukup pekat.
 
 ## Privasi (wajib)
 

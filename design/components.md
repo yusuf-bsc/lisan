@@ -152,12 +152,15 @@ Grup bertajuk (Inter SemiBold 13 `#A1A1A6`) berisi kartu `#111113` radius 16, ba
 
 ## 17. Beranda (elemen layar depan)
 
-- Latar: gradasi langit per waktu (`sky.*` di token), halo + bulan/matahari, bintang (Subuh, Isya), siluet masjid 150×170 di kanan bawah langit.
+- Latar: **gambar ilustrasi per waktu** dari `assets/latar/` (6 waktu: Subuh, Zhuhur, Ashar, Maghrib, Isya, Sepertiga malam), `object-fit: cover`, `object-position: center`, warna cadangan selama gambar dimuat. Aturan jam ada di token `beranda.schedule` dan di HANDOFF.
+- Warna "tinta" (sapaan, judul, target, label streak, ikon) per waktu ada di token `beranda.*.ink`. Subuh dan Isya memakai putih, waktu lain memakai warna gelap yang diambil dari gambarnya.
 - Tombol pengaturan 44×44 kanan atas. **Tidak ada tombol profil.**
-- Sapaan Inter Medium 15 (85%), judul "Lanjut murojaah" Inter ExtraBold 44/48 −0,8, target Inter SemiBold 17.
-- Streak: pill 146×34, isi teks 12% (latar terang: 8%), radius 12, ikon api + Inter SemiBold 13.
-- Info hari: tanggal Hijriah Inter Medium 13 + pill waktu salat (tinggi 22, radius 8, Inter SemiBold 13). Warna pill per waktu ada di token.
-- State "Jadwal kosong" tersedia.
+- Sapaan Inter Medium 15 (opasitas penuh, supaya kontras di atas gambar), judul "Lanjut murojaah" Inter ExtraBold 44/48 −0,8, target Inter SemiBold 17.
+- Judul di Isya diberi bayangan gelap tanpa offset (`beranda.isya.titleShadow`) karena bulan sabit berada di belakang kata "murojaah".
+- Streak: pill 146×34, isi tinta 12% (tinta putih) atau 8% (tinta gelap), radius 12, ikon api + Inter SemiBold 13.
+- Info hari: **Pill tanggal** (tinggi 22, radius 8, padding `3 8`, latar `beranda.*.datePillBg` + blur 12) berisi tanggal Hijriah Inter Medium 13, dan pill waktu salat (isi tinta, teks `pillText`, Inter SemiBold 13). Di Sepertiga malam pill menulis "Sepertiga malam".
+- Status bar: Terang (ikon putih) di Subuh dan Isya, Gelap di waktu lain.
+- State "Jadwal kosong" tersedia (memakai latar Isya).
 
 ## 18. Onboarding
 

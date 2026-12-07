@@ -49,3 +49,15 @@ Mode Baca belum didesain. Dibuat dari komponen dan token yang sudah ada:
   segmented di tempat ini dibuat setinggi 64 dp dengan teks rata tengah, karena label itu tiga baris. Lancar menjadi
   default.
 - Tombol di layar Murojaah tetap "Mode Ketat" / "Mode Lancar", karena ruangnya tidak cukup untuk label panjang.
+
+## Latar Beranda per waktu (2026-12-08)
+
+- **Varian Ashar:** ujung kubah/menara di gambar `beranda-3-ashar.jpg` menabrak pill "Waktu Ashar" (kanan bawah, di
+  atas sheet jadwal). Perlu gambar yang puncak menaranya lebih rendah atau bergeser ke kiri. Sesuai HANDOFF, gambar
+  tidak diubah atau digeser di kode.
+- **Varian Zhuhur:** ada bulan sabit di langit siang pada `beranda-2-zhuhur.jpg`. Perlu dikonfirmasi apakah disengaja,
+  dan bila tidak, diganti di gambar.
+- Di Android, blur di belakang pill tanggal dan sheet jadwal tidak dipakai. Warnanya sudah cukup pekat, seperti yang
+  diizinkan HANDOFF untuk Android < 12.
+- Gambar disimpan ulang sebagai JPEG kualitas 90 (progresif). Total 1112 KB menjadi 498 KB, tanpa beda yang terlihat
+  (PSNR ≥ 44,9 dB, SSIM ≥ 0,985).
