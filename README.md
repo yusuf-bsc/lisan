@@ -36,6 +36,9 @@ memori untuk tombol "Bacaanmu" di ringkasan, lalu dibuang, dan tidak pernah dipa
   Teks Utsmani untuk model: Tanzil.
 - **Font mushaf QCF V2 dan KFGQPC Uthmanic Script HAFS:** King Fahd Glorious Qur'an Printing Complex.
 - **Font antarmuka Inter:** Rasmus Andersson, SIL Open Font License 1.1.
+- **Model catatan tajwid:** Hisnlabs/tajweed-v2 (int8), lisensi [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0),
+  dipakai tanpa perubahan. Encoder dasarnya tarteel-ai/whisper-base-ar-quran (Apache-2.0).
+- **Teks fonetik rujukan tajwid:** dibuat di PC dengan `quran-transcript` (obadx, MIT) lewat `tools/make_tajwid.py`.
 - **ONNX Runtime:** Microsoft, lisensi MIT.
 
 ## Membangun dari kode

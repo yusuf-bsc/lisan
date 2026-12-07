@@ -17,6 +17,8 @@ import app.lisan.asr.Recognizer
 import app.lisan.align.Skeleton
 import app.lisan.data.loadJuz30
 import app.lisan.data.loadLogat
+import app.lisan.platform.OrtTajwidModel
+import app.lisan.tajwid.loadTajwid
 import app.lisan.db.LisanDb
 import app.lisan.platform.AndroidAudioInput
 import app.lisan.platform.AudioInput
@@ -51,6 +53,9 @@ class MainActivity : ComponentActivity() {
             val deps = AppDeps(
                 mushaf = mushaf,
                 logat = logat,
+                tajwid = loadTajwid(),
+                tajwidModel = { tajwidModel },
+                isHot = { OrtTajwidModel.isHot(applicationContext) },
                 input = if (feed != null) FeedAudioInput(feed) else AndroidAudioInput(),
                 player = AndroidCorrectionPlayer(applicationContext),
                 db = LisanDb(AndroidSqliteDriver(LisanDb.Schema, applicationContext, "lisan.db")),
@@ -84,6 +89,9 @@ class MainActivity : ComponentActivity() {
         progress(1f)
         return rec
     }
+
+    // tajweed-v2 for the per-ayah notes: loaded on first use (on the notes thread), kept for the app's life
+    private val tajwidModel by lazy { runCatching { OrtTajwidModel(OrtTajwidModel.file(applicationContext).path) }.getOrNull() }
 
     companion object {
         /** Note 9 benchmark (docs/STATUS.md): 4 threads. */

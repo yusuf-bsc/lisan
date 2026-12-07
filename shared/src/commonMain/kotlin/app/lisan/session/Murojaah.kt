@@ -5,6 +5,12 @@ import app.lisan.data.Mushaf
 import app.lisan.platform.AudioInput
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.platform.nowNs
+import app.lisan.tajwid.TajwidCheck
+import app.lisan.tajwid.TajwidModel
+import app.lisan.tajwid.TajwidNote
+import app.lisan.tajwid.WhisperMel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +48,7 @@ class Summary(
     val durationMs: Long,
     val recording: ShortArray,     // 16 kHz session audio, memory only, for "Bacaanmu"
     val notes: Map<Int, String> = emptyMap(), // Ketat: makhraj letters per word (not errors)
+    val tajwid: List<TajwidNote> = emptyList(), // per-ayah automatic tajwid notes (can be wrong)
 )
 
 /** Local session log for diagnosis (no audio): one JSON line per inference step and per event, pulled over adb. */
@@ -66,6 +73,9 @@ class Murojaah(
     private val scope: CoroutineScope,
     private val log: SessionLog? = null,
     val metrics: Metrics = Metrics(),
+    private val tajwid: TajwidCheck? = null,
+    private val tajwidModel: () -> TajwidModel? = { null }, // loaded on first use, off the inference thread
+    private val isHot: () -> Boolean = { false },
 ) {
     val session = Session(mushaf, range, recognizer.spec.vocab, recognizer.spec.blank, player, cfg) { e ->
         metrics.lastEvent = e.toString().take(80)
@@ -78,6 +88,52 @@ class Murojaah(
     val noiseDb = MutableStateFlow(Float.NaN)
     val eventLog = ArrayList<RecitationEvent>()
     val pacer = Pacer(recognizer.stepCostMs)
+
+    // per-ayah tajwid notes (docs/ADR/0015): after an ayah is read, on its own thread, only while the phone is cool and
+    // the listener keeps up; an ayah that meets a hot phone is skipped. Results are logged at stop (one log writer).
+    private val tajwidNotes = MutableStateFlow<List<TajwidNote>>(emptyList())
+    private val tajwidLines = MutableStateFlow<List<String>>(emptyList())
+    private val tajwidThread = Dispatchers.Default.limitedParallelism(1)
+    private val queuedMs = MutableStateFlow(0)
+    private val whisperMel = WhisperMel()
+
+    init { session.onAyahRead = { vk, a, b -> tajwidAyah(vk, a, b) } }
+
+    private fun tajwidAyah(vk: String, fromMs: Long, toMs: Long) {
+        val check = tajwid ?: return
+        if (!check.covers(vk)) return
+        // word times come from the aligner, which hears a letter ~0.3-0.5 s after it is said: the ayah starts earlier,
+        // and its last word "ends" when the next ayah's first letter is heard
+        val pcm = audio(fromMs - 700, toMs - 200) ?: return // copied here, on the inference thread that owns it
+        scope.launch(tajwidThread) {
+            if (isHot()) { tajwidLines.update { it + """{"tajwid":"$vk","skip":"panas"}""" }; return@launch }
+            while (queuedMs.value > pacer.stepMs) delay(250) // the listener is behind: it comes first
+            val model = tajwidModel() ?: return@launch
+            val t0 = nowNs()
+            val mel = whisperMel.compute(pcm)
+            val t = minOf(3000, whisperMel.frames(pcm.size) and 1.inv()) // even, at most 30 s, as the model was trained
+            val full = whisperMel.frames(pcm.size)
+            val x = if (t == full) mel else FloatArray(80 * t) { mel[(it / t) * full + it % t] }
+            val (lp, frames) = model.run(x, t)
+            val ns = check.notes(vk, check.decode(lp, frames))
+            val ms = (nowNs() - t0) / 1_000_000
+            tajwidNotes.update { it + ns }
+            tajwidLines.update { it + """{"tajwid":"$vk","ms":$ms,"audio":${pcm.size / 16},"notes":"${ns.joinToString(" ") { "${it.word}:${it.kind}" }}"}""" }
+        }
+    }
+
+    /** Session audio [fromMs, toMs) from the recording kept for "Bacaanmu". */
+    private fun audio(fromMs: Long, toMs: Long): FloatArray? {
+        val a = maxOf(0L, fromMs) * 16; val b = minOf(samples, toMs * 16)
+        if (b - a < 16 * 500) return null
+        val out = FloatArray((b - a).toInt()); var pos = 0L; var o = 0
+        for (c in recording) {
+            val s = maxOf(a, pos); val e = minOf(b, pos + c.size)
+            for (i in s until e) out[o++] = c[(i - pos).toInt()] / 32768f
+            pos += c.size; if (pos >= b) break
+        }
+        return out
+    }
 
     private class Piece(val pcm: FloatArray, val capNs: Long, val voiced: Boolean, val db: Float)
     private val pieces = Channel<Piece>(Channel.UNLIMITED)
@@ -137,6 +193,7 @@ class Murojaah(
                 metrics.add("capture→decision", lag)
                 while (true) queue += pieces.tryReceive().getOrNull() ?: break
                 pacer.done(step, cost, queue.size * PIECE_MS)
+                queuedMs.value = queue.size * PIECE_MS
                 metrics.add("antrean", queue.size * PIECE_MS.toDouble())
                 mic.value = if (session.uiState.value.gated) MicState.PAUSED else MicState.ACTIVE
                 log?.line("""{"t":${wallMs()},"a":$endMs,"step":$step,"cost":${cost.toInt()},"lag":${lag.toInt()},"q":${queue.size * PIECE_MS},""" +
@@ -154,6 +211,7 @@ class Murojaah(
         player.stop(30)
         pieces.close()
         job?.cancel()
+        tajwidLines.value.forEach { log?.line(it) }
         log?.line("""{"t":${wallMs()},"end":true,"read":${session.wordsRead},"errors":${session.errors.size}}""")
         log?.close()
         mic.value = MicState.IDLE
@@ -165,7 +223,7 @@ class Murojaah(
         recording.clear()
         return Summary(label, session.wordsRead, session.errors.toList(), session.hintsUsed.size, session.selfCorrected.size,
             score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec,
-            notes = session.notes.toMap())
+            notes = session.notes.toMap(), tajwid = tajwidNotes.value)
     }
 }
 

@@ -107,6 +107,9 @@ class Session(
     private val errorKind = HashMap<Int, ErrorKind>()
     val errors = ArrayList<ErrorRecord>()
     val notes = LinkedHashMap<Int, String>() // Ketat: word -> letters said with an imperfect makhraj (no sound)
+    /** An ayah read through for the first time: its audio span (ms) for the per-ayah tajwid notes. */
+    var onAyahRead: ((verseKey: String, startMs: Long, endMs: Long) -> Unit)? = null
+    private val ayahFirstMs = HashMap<String, Long>()
     val hintsUsed = HashSet<Int>()
     val selfCorrected = HashSet<Int>()
     private val confirmed = HashSet<Int>()
@@ -398,6 +401,10 @@ class Session(
             Aligner.Kind.SUBST -> if (!reRead && !overlapped) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs, sound = cfg.soundSubst)
             Aligner.Kind.SKIP -> if (!reRead && !overlapped) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)
             else -> {}
+        }
+        if (!reRead) {
+            val first = ayahFirstMs.getOrPut(words[w].verseKey) { startMs }
+            if (isAyahEnd(w)) onAyahRead?.invoke(words[w].verseKey, first, endMs)
         }
     }
 

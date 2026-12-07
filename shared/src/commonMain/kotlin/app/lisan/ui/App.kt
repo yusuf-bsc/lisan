@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.lisan.asr.Recognizer
 import app.lisan.data.Logat
+import app.lisan.tajwid.TajwidCheck
+import app.lisan.tajwid.TajwidModel
 import app.lisan.data.Mushaf
 import app.lisan.db.LisanDb
 import app.lisan.platform.AudioInput
@@ -26,6 +28,9 @@ import app.lisan.session.Summary
 class AppDeps(
     val mushaf: Mushaf,
     val logat: Logat, // letter pairs + thresholds (files/logat.json); its pairs are already in Skeleton.close
+    val tajwid: TajwidCheck? = null,          // per-ayah tajwid references (files/tajwid30.json)
+    val tajwidModel: () -> TajwidModel? = { null },
+    val isHot: () -> Boolean = { false },
     val input: AudioInput,
     val player: CorrectionPlayer,
     val db: LisanDb,
@@ -146,7 +151,8 @@ fun LisanApp(deps: AppDeps) {
 /** Starts a run over [range] (word indices) once the recognizer is ready. */
 fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope) {
     val rec = recognizer ?: return
-    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(deps.logat), scope, deps.openLog(label))
+    val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(deps.logat), scope, deps.openLog(label),
+        tajwid = deps.tajwid, tajwidModel = deps.tajwidModel, isHot = deps.isHot)
     screen = Screen.Reading(m)
     rangeSheet = false
 }

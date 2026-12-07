@@ -1,5 +1,6 @@
 package app.lisan.ui
 
+import app.lisan.tajwid.text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -184,6 +185,18 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
                 Spacer(Modifier.height(8.dp))
                 if (s.errors.isEmpty()) BasicText("Tidak ada kesalahan yang tercatat.", style = ui(14.sp, 400, C.text2))
             }
+            if (s.tajwid.isNotEmpty()) item {
+                Spacer(Modifier.height(16.dp))
+                BasicText("Catatan tajwid (otomatis, bisa keliru)", Modifier.semantics { heading() }, style = ui(17.sp, 600, C.text))
+                Spacer(Modifier.height(8.dp))
+                for (n in s.tajwid) {
+                    val w = m.words.firstOrNull { it.verseKey == n.verseKey && it.position == n.word }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (w != null) Rtl { BasicText(w.text, style = arabic(20.sp, C.text, 30.sp)) }
+                        BasicText("  Ayat ${n.verseKey.substringAfter(':')} · ${n.nameAr}: ${n.text()}", style = ui(13.sp, 400, C.text2))
+                    }
+                }
+            }
             if (s.notes.isNotEmpty()) item {
                 Spacer(Modifier.height(16.dp))
                 BasicText("Catatan makhraj (Ketat, tidak dihitung salah)", Modifier.semantics { heading() }, style = ui(17.sp, 600, C.text))
@@ -360,6 +373,7 @@ fun AboutScreen(app: AppState) {
             Head("Atribusi")
             Para("Model pengenal suara: Tilawi Quran ASR FastConformer streaming (yousifgamalo/quran-asr-onnx), lisensi CC BY-NC 4.0. Perubahan: model fp32 resmi dikuantisasi ulang (hanya MatMul ke int8) supaya lebih cepat di HP. Dipakai untuk aplikasi nirlaba.")
             Para("Teks dan tata letak mushaf, nomor halaman, dan audio per kata: Quran.com / Quran Foundation (api.quran.com, audio.qurancdn.com). Teks Utsmani untuk model: Tanzil.")
+            Para("Catatan tajwid: model Hisnlabs/tajweed-v2 (Apache-2.0, tanpa perubahan), encoder dasar tarteel-ai/whisper-base-ar-quran (Apache-2.0). Teks fonetik rujukan dibuat dengan quran-transcript (obadx, MIT).")
             Para("Font mushaf QCF V2 dan KFGQPC Uthmanic Script HAFS: King Fahd Glorious Qur'an Printing Complex.")
             Para("Font antarmuka Inter: Rasmus Andersson, SIL Open Font License 1.1.")
             Para("Mesin inferensi: ONNX Runtime (MIT).")

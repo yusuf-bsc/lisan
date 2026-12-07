@@ -28,6 +28,7 @@ __pycache__/
 # M1 native: aset hasil skrip (tools/fetch_juz30.py, lisensi pihak ketiga), build Gradle, SDK lokal
 androidApp/src/main/assets/quran/
 androidApp/src/main/assets/model/
+androidApp/src/main/assets/tajwid/
 shared/src/androidUnitTest/resources/stream_fixture.json
 .gradle/
 build/
