@@ -1,6 +1,73 @@
-# STATUS · M1 native (2026-12-06, sore → malam)
+# STATUS · M1 native (2026-12-07)
 
 Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
+
+## Putaran 2026-12-07: akhir ayat, buka optimis, logat (butir 1–3)
+
+Keputusan pemilik: langkah minimal **560 ms** di semua HP. Warm-up hanya mengukur 560/1120 ms; label Pengaturan
+"560–1120 ms".
+
+Belum diukur di HP: Note 9 masih `unauthorized` di adb (prompt izin USB debugging belum diterima). Semua angka di bawah
+berasal dari harness offline, langkah 560 ms, output model asli (Qahtani/Husary).
+
+**1. Lupa awal ayat berikutnya (ADR 0012).** Petunjuk akhir ayat kini juga muncul saat pembaca mengulang kata-kata
+akhir ayat ≥ 2 kali, atau bicara/bergumam ≥ 3 s tanpa satu kata pun terbaca bersih. Sebelumnya petunjuk hanya muncul
+setelah 4 s sunyi, dan diblokir selama ulangan. Urutan levelnya: huruf awal, lalu +2 s suara qari 2–3 kata awal, lalu
++3 s tampilkan ayat. Level naik hanya selama masih tersendat. Dari dalam ulangan, kata pertama ayat berikutnya langsung
+bisa menyusul, sehingga penanda pindah begitu hurufnya terdengar.
+- Uji baru (`SessionTest`):
+  - ulang akhir ayat 2× (yang kedua terpotong), lalu lanjut: petunjuk 1 saat mengulang, kata pertama ayat berikutnya
+    terkonfirmasi ≤ 640 ms sesudah mulai diucapkan, tanpa tanda;
+  - ulang 3× tanpa lanjut, lalu bergumam: petunjuk 1, 2, 3 tanpa menunggu sunyi;
+  - hanya bergumam: petunjuk 1 sesudah ±3 s.
+- Harness: 0 petunjuk di 2 sesi satu surat penuh. Bunyi 0/40 di ulangan alami dan 0/40 di kontrol jeda. Salah palsu,
+  recall, dan lompat tidak berubah.
+- Bunyi di ulangan sintetis naik 7 → 12 dari 60. Ini artefak: untuk kata yang diulang dari klip yang sama, model hanya
+  menulis blank.
+- Harness kini mengambil "bicara" sesi satu surat dari level audio lewat `NoiseFloor` aplikasi. Sebelumnya seluruh klip
+  dianggap bicara, sehingga aturan sunyi tidak pernah teruji di sana.
+
+**2. Buka optimis dan kecepatan suara (ADR 0013).**
+
+| Harness 560 ms, Lancar | Sebelum | Sesudah |
+| --- | --- | --- |
+| Kata selesai → tampil, p50 / p95 | 235 / 1050 ms | **−55 / 822 ms** (sering tampil sebelum kata selesai) |
+| Kata benar dibuka lalu ditarik kembali | – | **0,7%** dari 2254 (Ketat 0,7%) |
+| Kata salah yang sempat dibuka | – | 12, semua ditarik kembali |
+| Salah palsu | 2,0% | 2,0% |
+
+| Kecepatan koreksi suara (Lancar) | Hati-hati (default) | Cepat (mengikuti tanda merah) |
+| --- | --- | --- |
+| Suara palsu per kata benar | 0,98% | 2,24% |
+| Recall suara terlewat / tertukar | 55/60, 43/60 | 59/60, 57/60 |
+| Awal kesalahan → bunyi, p50 / p95 | 1,59 / 4,33 s | 1,65 / 4,56 s |
+
+Rincian jeda kesalahan → suara, p50 (Hati-hati, harness):
+
+| Bagian | Waktu |
+| --- | --- |
+| Model menulis huruf pertama dari yang diucapkan | 614 ms |
+| Penyelaras memutuskan | 560 ms |
+| Ambang suara | 0 ms |
+| Potongan 560 ms + inferensi | 449 ms |
+
+Ambang tidak menambah jeda, karena suara yang berbunyi keluar bersamaan dengan tanda merah. Cepat hanya menambah jumlah
+kesalahan yang berbunyi, dan melewati target suara palsu ≤ 1%. Di Note 9 yang panas, pipa (antrean + inferensi)
+menambah jeda: p50 2,5 s di putaran sebelumnya.
+
+**3. Logat (ADR 0014).**
+- Lancar = toleran logat Indonesia/Asia Tenggara.
+- Ketat = makhraj kurang sempurna menjadi Ragu tanpa suara, dengan catatan "perhatikan makhraj ق" di chip halaman dan di
+  ringkasan. Salah dan suara hanya bila huruf berubah ke luar pasangannya.
+- Pasangan huruf dan ambang ada di `files/logat.json` (`"status": "perlu ditinjau ustadz"`). Arti kedua mode tertulis
+  di Pengaturan.
+
+| Harness 560 ms, Ketat | Sebelum | Sesudah |
+| --- | --- | --- |
+| Salah palsu | 3,2% | **2,0%** (sama dengan Lancar) |
+| Ragu palsu | 2,3% | 2,2% |
+| Catatan makhraj di kata benar (qari Arab: semuanya salah dengar model) | – | 0,6% |
+| Recall tanda terlewat / tertukar | 58/60, 58/60 | 58/60, 57/60 |
 
 ## Galaxy A52 vs Note 9 (2026-12-06 malam)
 
@@ -29,8 +96,7 @@ panas memakai 560 ms.
 - Sampel satu sesi per setelan. Selisih Salah palsu (6 vs 3 kata) masih bisa variasi, tetapi penanda tertinggal dan
   p95 kata terbuka konsisten.
 
-**Belum diputuskan:** langkah minimum 560 ms untuk semua HP (target terpenuhi di kedua HP, kata terbuka ±250 ms lebih
-lambat), atau tetap 160 ms bila HP mampu. Untuk uji, langkah bisa dipaku dengan `--ei step 560` (debug saja) di
+**Diputuskan (2026-12-07):** langkah minimum 560 ms untuk semua HP. Untuk uji, langkah bisa dipaku dengan `--ei step 560` (debug saja) di
 samping `--es feed`.
 
 ## Putaran terbaru: barge-in, lompat ayat, pembuka, latensi (2026-12-06 sore)
@@ -322,6 +388,18 @@ uji, tarik log sesi (perintah di atas) dan kirimkan ke saya bersama hasil centan
 9. [ ] Ganti Hafalan ↔ Baca di tengah sesi (baris atas): kata yang belum dibaca tersembunyi/terlihat lagi tanpa
        mengganggu penyimakan.
 10. [ ] Di Mode Baca, lewati satu kata: tetap ditandai terlewat (dan berbunyi kalau koreksi suara Langsung).
+
+**D. Putaran 2026-12-07**
+
+16. [ ] Lupa ayat berikutnya sambil **mengulang 1–3 kata terakhir 2–3 kali**: huruf awal muncul tanpa menunggu diam,
+        lalu suara qari 2–3 kata awal, lalu ayatnya. Begitu kata pertama ayat berikutnya diucapkan, penanda langsung
+        pindah ke sana.
+17. [ ] Lupa sambil **bergumam** ±3 s di akhir ayat: huruf awal muncul. Membaca ulang satu ayat dengan lancar (sekali)
+        tidak memicu petunjuk.
+18. [ ] Buka optimis: kata terbuka sebelum selesai diucapkan. Catat kata yang terbuka lalu berubah jadi Ragu/Salah.
+19. [ ] Pengaturan → Kecepatan koreksi suara "Cepat": setiap tanda merah berbunyi. Bandingkan dengan "Hati-hati".
+20. [ ] Ketat: ucapkan ق sebagai ك (atau ع sebagai أ) dengan sengaja. Kata menjadi Ragu tanpa suara, dengan chip
+        "Perhatikan makhraj ق", dan tercatat di Ringkasan → "Catatan makhraj". Lancar menerimanya tanpa tanda.
 
 **Dari daftar sebelumnya (masih berlaku)**
 
