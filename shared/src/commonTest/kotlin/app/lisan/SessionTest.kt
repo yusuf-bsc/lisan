@@ -172,6 +172,49 @@ class SessionTest {
         assertTrue((3..6).all { r.session.states[it] == WordState.HINTED }, "hint 3 shows the ayah")
     }
 
+    /** Frames from 80 ms on; [voiced] = the mic heard speech (mumbling the model writes as blanks). */
+    private fun feed(frames: List<FloatArray>, player: CorrectionPlayer, voiced: (Int) -> Boolean = { false }): Pair<Session, List<RecitationEvent>> {
+        val ev = ArrayList<RecitationEvent>()
+        val s = Session(mushaf(), 0..10, vocab, blank, player, SessionConfig(correction = CorrectionMode.MATI)) { ev += it }
+        frames.forEachIndexed { i, f -> s.onFrame(f, 0, (i + 1) * 80L, 0L, voiced(i)) }
+        return s to ev
+    }
+
+    // forgot the next ayah: the reader repeats the ayah's last words (the second time cut short) instead of staying
+    // silent, then recalls it. Hint without waiting for silence; the marker moves on the next ayah's first letter.
+    @Test fun ayahEndRepeatedTwiceThenContinues() {
+        val head = say(w(0), w(1), w(2)) + say(w(1), w(2)) + say(w(1))
+        val (s, ev) = feed(head + say(w(3), w(4), w(5), w(6)) + List(10) { frame(blank) }, Recorder())
+        val stalls = ev.filterIsInstance<RecitationEvent.Stall>()
+        assertEquals("103", stalls.firstOrNull()?.wordId, ev.toString())
+        assertTrue(stalls.first().t <= head.size * 80L, "hint 1 while repeating, at ${stalls.first().t} ms")
+        assertTrue(ev.none { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }, ev.toString())
+        assertTrue((3..6).all { s.states[it] == WordState.REVEALED }, s.states.toList().toString())
+        val moved = ev.first { it is RecitationEvent.WordConfirmed && it.wordId == "103" }.let { (it as RecitationEvent.WordConfirmed).t }
+        assertTrue(moved - head.size * 80L <= 8 * 80L, "next ayah's first word confirmed ${moved - head.size * 80L} ms after it began")
+    }
+
+    @Test fun ayahEndRepeatedWithoutContinuingGetsAllHints() {
+        val head = say(w(0), w(1), w(2)) + say(w(1), w(2)) + say(w(1), w(2)) + say(w(1), w(2))
+        val p = Recorder()
+        val (s, ev) = feed(head + List(90) { frame(blank) }, p) { it >= head.size } // then mumbles: never silent
+        val stalls = ev.filterIsInstance<RecitationEvent.Stall>()
+        assertEquals(listOf(1, 2, 3), stalls.map { it.level }, ev.toString())
+        assertTrue(stalls.all { it.wordId == "103" })
+        assertTrue(stalls[1].t - stalls[0].t in 1900L..2200L && stalls[2].t - stalls[1].t in 2900L..3200L)
+        assertEquals(listOf(3), p.played.map { it.size }, "hint 2 plays the first 3 words of the next ayah")
+        assertTrue((3..6).all { s.states[it] == WordState.HINTED })
+        assertTrue(ev.none { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }, ev.toString())
+    }
+
+    @Test fun ayahEndMumblingGetsHintAfterThreeSeconds() {
+        val spoken = say(w(0), w(1), w(2))
+        val (_, ev) = feed(spoken + List(50) { frame(blank) }, Recorder()) { it >= spoken.size }
+        val first = ev.filterIsInstance<RecitationEvent.Stall>().firstOrNull()
+        assertEquals("103", first?.wordId, ev.toString())
+        assertTrue(first!!.t - spoken.size * 80L in 2600L..3300L, "hint 1 at ${first.t - spoken.size * 80L} ms of mumbling")
+    }
+
     @Test fun lastAyahReadEndsTheSessionWithoutHints() {
         val r = live(say(*Array(11) { w(it) }) + List(30) { frame(blank) }, SessionConfig(correction = CorrectionMode.MATI))
         assertTrue(r.session.uiState.value.finished)

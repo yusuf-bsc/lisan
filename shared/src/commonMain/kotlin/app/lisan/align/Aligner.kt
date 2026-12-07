@@ -189,6 +189,10 @@ class Aligner(
             for (v in repeatTargets(u)) {
                 enter(v, h.score - cfg.repeatPenalty, Seg(seg, v, Kind.BACK, 0f, t, t, from = u))
             }
+            // inside a repeat of an ayah already read to its end, the next ayah's first word may follow any word: the
+            // reader repeats its last words to recall what comes next, and the marker must move as soon as it is said
+            val f = furthest
+            if (u < f && f + 1 < nWords && ayahStart[f + 1] == f + 1 && u >= ayahStart[f]) enter(f + 1, h.score - cfg.resumePenalty, seg)
         }
 
         for ((k, h) in hyps) {
@@ -275,6 +279,7 @@ class AlignConfig(
     val maxSkip: Int = 2,
     val repeatPenalty: Float = 6f,
     val repeatBack: Int = 7,
+    val resumePenalty: Float = 2f, // from inside a repeat of a finished ayah straight to the next ayah's first word
     val fillerEnter: Float = 4f,
     val fillerFrame: Float = 2.5f, // HarnessTest (natural, repeats and whole-surah sessions included), docs/STATUS.md
     val fillerBlank: Float = 3f,

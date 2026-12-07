@@ -26,6 +26,8 @@ class SessionConfig(
     val gateTailMs: Int = 200,
     val stallMs: Int = 3000,       // silence mid-ayah before hint 1 (then 2x, 3x)
     val ayahStallMs: Int = 4000,   // silence at an ayah end before hint 1, then +2 s hint 2, +3 s hint 3
+    val ayahStuckMs: Int = 3000,   // ... or speech there without entering the next ayah (repeating, mumbling)
+    val ayahRepeats: Int = 2,      // ... or this many repeats of the ayah's last words
     val finishMs: Int = 1500,      // silence after the last word of the range before the session ends
     val hints: Boolean = true,     // false in Mode Baca: the text is on screen
     val lostFrames: Int = 15,
@@ -111,6 +113,7 @@ class Session(
     private val frameMs = ArrayList<Long>()
 
     private var lastWord = base - 1        // last word decided on the path (absolute index)
+    private var front = base - 1           // furthest word read in this pass (a jump starts a new pass)
     private var maxReached = base - 1      // furthest word ever decided: re-reads up to here are repeats
     private var marker = -1
     private var pendingBack: Aligner.Seg? = null
@@ -141,6 +144,15 @@ class Session(
     private var stallLevel = 0
     private var silentSinceMs = -1L
     private var lastVoicedMs = -1L
+    // forgot the next ayah: at an ayah end the reader repeats its last words or mumbles rather than staying silent
+    private var atEnd = false   // [front] ends an ayah and the next ayah is not begun
+    private var endOf = -1      // the ayah end the counters below belong to
+    private var endVoicedMs = 0L // speech there since the last clean word: a fluent re-read of the ayah is not stuck
+    private var endPaused = false // ... counted once the reader went quiet: the last word may still be sounding (a madd)
+    private var endRepeats = 0
+    private var lastHintMs = 0L
+    private var lastCleanMs = 0L     // a word read cleanly (re-reads too): the reader is not stuck
+    private var repeatsAtHint = 0
 
     // §5.5: after a breath pause, Salah/skip marks and jump corrections wait until the reading is back on track
     // (2 good words past everything held), so a repeat (waqf then ibtida') settles before anything sounds.
@@ -244,8 +256,24 @@ class Session(
         if (snap.blankRun == 1) silentSinceMs = tMs
         val at = readTo()
         if (queued.isNotEmpty() && silentMs >= 400 && isAyahEnd(at)) { correct(queued.toList(), queued.first(), tMs); queued.clear() }
+        val gated = correctingWord >= 0 || nowNs() < gateEndNs
+        val inNext = snap.word >= 0 && !snap.inFiller && snap.tokensDone > 0 && base + snap.word > front
+        atEnd = front >= base && front < range.last && isAyahEnd(front) && !inNext
+        if (front != endOf) { endOf = front; endVoicedMs = 0; endRepeats = 0; endPaused = false }
+        if (atEnd && !voiced) endPaused = true
+        if (atEnd && endPaused && !gated && (voiced || snap.blankRun == 0)) endVoicedMs += 80
+        if (gated) lastHintMs = tMs // the next hint level counts from the end of the reciter's voice
         val next = at + 1
-        if (at >= base && !repeating) when {
+        // stuck at an ayah end, silent or not (repeats included): first letter, then the reciter's opening words (+2 s),
+        // then the ayah (+3 s), each as long as the next ayah has not begun
+        if (atEnd) {
+            if (cfg.hints && stallLevel < 3 && !gated && when (stallLevel) {
+                    0 -> silentMs >= cfg.ayahStallMs || endVoicedMs >= cfg.ayahStuckMs || endRepeats >= cfg.ayahRepeats
+                    // the next level only while still stuck: no clean word since, or another round of repeats
+                    else -> (AYAH_HINT_STEPS[stallLevel] - AYAH_HINT_STEPS[stallLevel - 1]).let { step ->
+                        tMs - lastHintMs >= step && (tMs - maxOf(lastHintMs, lastCleanMs) >= step || endRepeats > repeatsAtHint) }
+                }) hint(tMs)
+        } else if (at >= base && !repeating) when {
             next > range.last -> if (!finished && silentMs >= cfg.finishMs) finished = true
             !cfg.hints || stallLevel >= 3 -> {}
             // waqf at an ayah end is normal: wait longer, then the first letter, the reciter's opening words, the ayah
@@ -299,6 +327,7 @@ class Session(
         val w = base + seg.word
         when (seg.kind) {
             Aligner.Kind.BACK -> { // repeat candidate; becomes a repeat once 2 words after it are read
+                if (isAyahEnd(front) && ayahStartAbs[w] == ayahStartAbs[front]) endRepeats++
                 lastWord = w - 1
                 pendingBack = seg; pendingBackWords = 0
                 return
@@ -313,6 +342,8 @@ class Session(
         }
         if (w <= lastWord) return // path revision of an already-decided word, not a re-read
         lastWord = w
+        front = maxOf(front, w)
+        if (seg.kind == Aligner.Kind.WORD && seg.score >= cfg.okScore) { endVoicedMs = 0; lastCleanMs = tMs }
         val reRead = w <= maxReached
         maxReached = maxOf(maxReached, w)
         val startMs = frameMs.getOrElse(seg.start) { tMs } - 80
@@ -379,6 +410,7 @@ class Session(
         val st = states[w]
         if (w in confirmed && st !in setOf(WordState.ERROR, WordState.SKIPPED, WordState.SUSPECT)) return
         confirmed += w
+        front = maxOf(front, w)
         lastConfirmFrame = frameMs.size - 1
         lastConfirmedWord = w
         when {
@@ -462,11 +494,12 @@ class Session(
 
     // ---- hints (§5.6) ----
 
-    /** Silence > 3 s mid-ayah, or the Petunjuk button. */
+    /** Silence > 3 s mid-ayah, stuck at an ayah end, or the Petunjuk button. */
     fun hint(tMs: Long) {
-        val next = readTo() + 1
+        val next = (if (atEnd) front else readTo()) + 1 // at an ayah end the path may sit in a repeat behind it
         if (next !in range || stallLevel >= 3) return
         stallLevel++
+        lastHintMs = tMs; repeatsAtHint = endRepeats
         hintsUsed += next
         when (stallLevel) {
             1 -> { states[next] = WordState.HINTED; hintLevel[next] = 1 }
@@ -492,7 +525,7 @@ class Session(
     private fun jump(expected: Int, to: Int, tMs: Long) {
         val atStart = lastWord < base
         aligner.reset(to + 1 - base, keepFurthest = true)
-        lastWord = to; maxReached = maxOf(maxReached, to)
+        lastWord = to; maxReached = maxOf(maxReached, to); front = to
         lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1
         spotter.reset(to + 1 - base); spotting = true
         val mut = !atStart && expected in range && similarAyah(ayahText(expected), ayahText(to))
@@ -511,7 +544,7 @@ class Session(
     private fun resync(to: Int) {
         for (w in lastWord + 1..to) if (states[w] == WordState.HIDDEN || states[w] == WordState.SUSPECT) { states[w] = WordState.REVEALED; confirmed += w }
         aligner.reset(to + 1 - base, keepFurthest = true)
-        lastWord = to; maxReached = maxOf(maxReached, to)
+        lastWord = to; maxReached = maxOf(maxReached, to); front = to
         lastConfirmFrame = frameMs.size - 1; lastConfirmedWord = -1
         spotter.reset(to + 1 - base); spotting = true
     }
@@ -520,7 +553,7 @@ class Session(
     fun backToExpected() {
         val b = banner ?: return
         aligner.reset(b.fromWord - base, keepFurthest = true)
-        lastWord = b.fromWord - 1; lastConfirmedWord = -1
+        lastWord = b.fromWord - 1; lastConfirmedWord = -1; front = lastWord
         banner = null
         publish()
     }

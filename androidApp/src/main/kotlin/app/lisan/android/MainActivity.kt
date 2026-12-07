@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         // throttled Note 9 runs ~2x slower, so the starting step differs between a cold and a warm phone)
         fun cost(stepMs: Int, runs: Int) = List(runs) { val t = System.nanoTime(); rec.push(FloatArray(stepMs * 16)); (System.nanoTime() - t) / 1e6 }
             .drop(1).sorted().let { it[it.size / 2] }
-        rec.stepCostMs = mapOf(160 to cost(160, 6), 560 to cost(560, 4), 1120 to cost(1120, 3))
+        rec.stepCostMs = mapOf(560 to cost(560, 4), 1120 to cost(1120, 3)) // no 160 ms step (Recognizer.stepCostMs)
         // debug builds: `--ei step 560` pins the graph step (same phone, same feed, step size A/B)
         val pin = intent.getIntExtra("step", 0).takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
         if (pin in rec.stepCostMs) rec.stepCostMs = rec.stepCostMs.filterKeys { it == pin }

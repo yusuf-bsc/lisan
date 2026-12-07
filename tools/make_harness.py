@@ -129,6 +129,13 @@ def main():
     print(len(cases), 'cases ->', OUT)
 
 
+def case_ids(kinds):
+    """Ids for rebuilt cases of [kinds]: their old ids first, then unused ones, so no other case's .bin is overwritten."""
+    old = json.load(open(os.path.join(OUT, 'cases.json')))
+    top = max(c['id'] for c in old) + 1
+    return iter([c['id'] for c in old if c['kind'] in kinds] + list(range(top, top + 1000)))
+
+
 def ctc_align(lp, toks, blank=1024):
     """Viterbi forced alignment; returns the emitting frame of every token."""
     S = 2 * len(toks) + 1
@@ -162,6 +169,7 @@ def natural_repeats(n=40):
     man = json.load(open(os.path.join(ROOT, 'public', 'bench-audio', 'manifest.json'), encoding='utf-8'))['clips']
     sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
     cases = json.load(open(os.path.join(OUT, 'cases.json')))
+    ids = case_ids(('repeat_nat', 'pause_nat'))
     cases = [c for c in cases if c['kind'] not in ('repeat_nat', 'pause_nat')]
     r2 = random.Random(11)
 
@@ -203,7 +211,7 @@ def natural_repeats(n=40):
                 out.append(seg[i]); t += len(seg[i]) // 16; ends.append(t)
             out.append(np.zeros(16 * 1500, np.float32))
             lp2, _ = logprobs(np.concatenate(out))
-            i = len(cases)
+            i = next(ids)
             lp2.astype('<f4').tofile(os.path.join(OUT, f'{i:03d}.bin'))
             cases.append({'id': i, 'kind': kind, 'range': [ws[0], (nxt or ws)[-1]], 'frames': int(lp2.shape[0]),
                           'labels': {}, 'seq': [ws[x] if x is not None else -1 for x in order], 'ends': ends, 'clip': c['id']})
@@ -218,6 +226,7 @@ def long_sessions():
     false position jumps (a few ayat per case hide them)."""
     words = [w for w in json.load(open(DATA, encoding='utf-8'))['words'] if w['char_type_name'] == 'word']
     sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
+    ids = case_ids(('long',))
     cases = [c for c in json.load(open(os.path.join(OUT, 'cases.json'))) if c['kind'] != 'long']
     for reciter in ('qahtani', 'husary'):
         parts, seq, ends, t = [np.zeros(16 * 1500, np.float32)], [], [], 1500
@@ -231,11 +240,14 @@ def long_sessions():
         s = R.Stream(sess); n = (len(aud) // CHUNK + 1) * CHUNK
         aud = np.concatenate([aud, np.zeros(n - len(aud), np.float32)])
         lp = np.concatenate([s.step(aud[o:o + CHUNK])[0] for o in range(0, n, CHUNK)]).astype('<f4')
-        i = len(cases)
+        i = next(ids)
         lp.tofile(os.path.join(OUT, f'{i:03d}.bin'))
         r78 = [i for i, w in enumerate(words) if w['verse_key'].startswith('78:')]
+        # level per 80 ms frame: the harness derives speech from it as the app does (only ayah ends are known here)
+        pcs = aud[:len(aud) // 1280 * 1280].reshape(-1, 1280)
+        db = np.round(20 * np.log10(np.sqrt((pcs.astype(np.float64) ** 2).mean(1)) + 1e-9), 1).tolist()
         cases.append({'id': i, 'kind': 'long', 'range': [r78[0], r78[-1]], 'frames': int(lp.shape[0]), 'labels': {},
-                      'seq': seq, 'ends': ends, 'clip': reciter + '/078'})
+                      'seq': seq, 'ends': ends, 'clip': reciter + '/078', 'db': db})
         print(reciter, 'long', lp.shape[0], 'frames', flush=True)
     json.dump(cases, open(os.path.join(OUT, 'cases.json'), 'w'))
 
@@ -245,6 +257,7 @@ def intro_cases():
     words = [w for w in json.load(open(DATA, encoding='utf-8'))['words'] if w['char_type_name'] == 'word']
     ev = os.path.join(ROOT, '.cache', 'everyayah')
     sess = R.session(4, 'fastconformer_quran_streaming_int8mm.onnx')
+    ids = case_ids(('intro',))
     cases = [c for c in json.load(open(os.path.join(OUT, 'cases.json'))) if c['kind'] != 'intro']
     for reciter, folder, intro, surah, ayat in (
             ('husary', 'Husary_64kbps', ['audhubillah', 'bismillah'], 78, (1, 2, 3)),
@@ -264,7 +277,7 @@ def intro_cases():
         s = R.Stream(sess); n = (len(aud) // CHUNK + 1) * CHUNK
         aud = np.concatenate([aud, np.zeros(n - len(aud), np.float32)])
         lp = np.concatenate([s.step(aud[o:o + CHUNK])[0] for o in range(0, n, CHUNK)]).astype('<f4')
-        i = len(cases)
+        i = next(ids)
         lp.tofile(os.path.join(OUT, f'{i:03d}.bin'))
         surah_words = [i for i, w in enumerate(words) if int(w['verse_key'].split(':')[0]) == surah]
         cases.append({'id': i, 'kind': 'intro', 'range': [surah_words[0], surah_words[-1]], 'frames': int(lp.shape[0]),

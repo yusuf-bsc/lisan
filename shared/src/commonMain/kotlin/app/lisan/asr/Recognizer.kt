@@ -44,8 +44,12 @@ class ModelSpec(configJson: String, basisLe: ByteArray, tokensJson: String) {
 class Recognizer(val spec: ModelSpec, private val model: AcousticModel) {
     private val frontend = spec.frontend()
 
-    /** Cost (ms) of one call per step size (ms of audio), measured by the platform at warm-up; Note 9 cold defaults. */
-    var stepCostMs: Map<Int, Double> = mapOf(160 to 104.0, 560 to 129.0, 1120 to 180.0)
+    /**
+     * Cost (ms) of one call per step size (ms of audio), measured by the platform at warm-up; Note 9 cold defaults.
+     * The Pacer only picks from these keys: 560 ms is the smallest on every phone, because 160 ms steps decide errors
+     * worse (A52: Salah palsu 3,9% vs 1,9% on the same recording, docs/STATUS.md).
+     */
+    var stepCostMs: Map<Int, Double> = mapOf(560 to 129.0, 1120 to 180.0)
 
     fun reset() { frontend.reset(); model.reset() }
 

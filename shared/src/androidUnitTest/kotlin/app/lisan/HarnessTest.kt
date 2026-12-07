@@ -7,8 +7,10 @@ import app.lisan.session.CorrectionMode
 import app.lisan.session.RecitationEvent
 import app.lisan.session.Session
 import app.lisan.session.SessionConfig
+import app.lisan.session.NoiseFloor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,6 +32,7 @@ class HarnessTest {
     private val modelDir = File("../.cache/models/streaming")
     private var CHUNK_MS = 560
     private var INFER_MS = 129
+    private val ROOM_DB = -60f // quiet room level under studio clips (dBFS)
 
     private class FakePlayer : CorrectionPlayer {
         var plays = 0
@@ -95,10 +98,15 @@ class HarnessTest {
             val spans = ArrayList<LongRange>()
             var prev = 800L; var afterPause = false
             for (e in ends) { if (e == null) { afterPause = true; continue }; spans += (prev + if (afterPause) 700 else 0)..e.toLong(); prev = e.toLong(); afterPause = false }
-            if (ends.isEmpty()) spans += 800L..frames * 80L - 1500
+            // whole-surah sessions know only ayah ends, and each reciter clip carries its own silence: their speech comes
+            // from the audio level per 80 ms through the app's NoiseFloor, in a quiet room (studio clips are digital silence)
+            val db = c["db"]?.jsonArray?.map { it.jsonPrimitive.float }
+            val noise = NoiseFloor()
+            fun voiced(f: Int, t: Long) = if (db != null) noise.update(maxOf(db.getOrElse(f) { -90f }, ROOM_DB))
+                else spans.any { t in it.first..it.last + 560 } // one 560 ms chunk of slack
             for (f in 0 until frames) {
                 val t = (f + 1) * 80L
-                s.onFrame(lp, f * (blank + 1), t, 0L, voiced = spans.any { t in it.first..it.last + 560 }) // one 560 ms chunk of slack
+                s.onFrame(lp, f * (blank + 1), t, 0L, voiced = voiced(f, t))
             }
             fun avail(t: Long) = (ceil(t / CHUNK_MS.toDouble()) * CHUNK_MS).toLong() + INFER_MS
             val flaggedErr = events.filter { it is RecitationEvent.WordError || it is RecitationEvent.WordSkipped }.map {

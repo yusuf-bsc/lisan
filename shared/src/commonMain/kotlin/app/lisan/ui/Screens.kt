@@ -283,7 +283,7 @@ fun SettingsScreen(app: AppState) {
             }
             Group("Penyimak") {
                 Label("Model suara offline · terpasang di HP · 166 MB")
-                Label("Langkah penyimak: otomatis, 160–1120 ms")
+                Label("Langkah penyimak: otomatis, 560–1120 ms")
             }
             Group("Lainnya") {
                 Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { app.screen = Screen.About }, contentAlignment = Alignment.CenterStart) {
