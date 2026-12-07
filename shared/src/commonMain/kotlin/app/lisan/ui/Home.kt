@@ -110,13 +110,13 @@ fun AppState.plan(): List<PlanItem> {
     val surahs = ArrayList<Int>()
     for (p in weak) m.words.firstOrNull { it.page == p }?.surah?.let { if (it !in surahs) surahs += it }
     val last = recent.firstOrNull()
-    val next = last?.let { m.words.getOrNull(it.last_word.toInt() + 1)?.surah } ?: m.surahs.first().id
+    val next = last?.let { s -> m.indexOf[s.last_word.toString()]?.let { m.words.getOrNull(it + 1)?.surah } } ?: m.surahs.first().id
     if (next !in surahs) surahs.add(minOf(surahs.size, 1), next)
     var s = next
     while (surahs.size < 4) { s = m.surahs.getOrNull(m.surahs.indexOfFirst { it.id == s } + 1)?.id ?: break; if (s !in surahs) surahs += s }
     return surahs.take(4).map { id ->
         val r = m.firstWordOfSurah(id)..m.lastWordOfSurah(id)
-        val done = recent.firstOrNull { deps.localEpochDay(it.started_at) == today && it.first_word.toInt() == r.first }
+        val done = recent.firstOrNull { deps.localEpochDay(it.started_at) == today && it.first_word.toString() == m.words[r.first].id }
         PlanItem(m.surah(id).name, r, m.words[r.first].page, "ayat 1–${m.surah(id).verses}", done?.score?.toInt())
     }
 }

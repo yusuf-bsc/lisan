@@ -133,10 +133,11 @@ class AppState(val deps: AppDeps) {
     fun saveSession(sum: Summary, range: IntRange) {
         val q = deps.db.lisanQueries
         q.transaction {
-            q.insertSession(deps.wallClockMs(), sum.label, range.first.toLong(), range.last.toLong(), sum.wordsRead.toLong(),
+            val ws = deps.mushaf.words
+            q.insertSession(deps.wallClockMs(), sum.label, ws[range.first].id.toLong(), ws[range.last].id.toLong(), sum.wordsRead.toLong(),
                 sum.errors.size.toLong(), sum.hints.toLong(), sum.score.toLong())
             val id = q.lastId().executeAsOne()
-            for (e in sum.errors) q.insertError(id, e.word.toLong(), deps.mushaf.words[e.word].page.toLong(), e.kind)
+            for (e in sum.errors) q.insertError(id, ws[e.word].id.toLong(), ws[e.word].page.toLong(), e.kind)
         }
     }
 }
@@ -159,6 +160,24 @@ fun LisanApp(deps: AppDeps) {
         }
         if (app.rangeSheet) RangeSheet(app, scope)
     }
+    }
+}
+
+/**
+ * Sessions stored word indices of the juz-30-only mushaf until juz packages came (indices shift when one is added);
+ * they now store QF word ids. One-time conversion of the old rows, before anything else reads or writes them.
+ */
+suspend fun migrateWordIds(db: LisanDb, juz30Only: suspend () -> Mushaf) {
+    val q = db.lisanQueries
+    if (q.getSetting("wordIds").executeAsOneOrNull() == "1") return
+    val ws = juz30Only().words
+    fun id(i: Long) = ws.getOrNull(i.toInt())?.id?.toLong() ?: i
+    q.transaction {
+        q.sessionWords().executeAsList().forEach { q.setSessionWords(id(it.first_word), id(it.last_word), it.id) }
+        val errs = q.allErrors().executeAsList() // no row key: rewrite them all
+        q.deleteErrors()
+        errs.forEach { q.insertError(it.session_id, id(it.word), it.page, it.kind) }
+        q.putSetting("wordIds", "1")
     }
 }
 

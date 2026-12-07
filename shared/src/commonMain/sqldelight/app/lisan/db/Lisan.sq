@@ -42,6 +42,20 @@ JOIN session ON session.id = word_error.session_id
 WHERE session.started_at > ?
 GROUP BY page ORDER BY n DESC;
 
+-- first_word, last_word and word_error.word hold QF word ids (stable when juz packages are added); before that they
+-- held indices of the juz-30-only mushaf, converted once at start (migrateWordIds)
+sessionWords:
+SELECT id, first_word, last_word FROM session;
+
+setSessionWords:
+UPDATE session SET first_word = ?, last_word = ? WHERE id = ?;
+
+allErrors:
+SELECT * FROM word_error;
+
+deleteErrors:
+DELETE FROM word_error;
+
 getSetting:
 SELECT value FROM setting WHERE key = ?;
 

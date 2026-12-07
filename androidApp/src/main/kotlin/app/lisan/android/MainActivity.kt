@@ -33,6 +33,7 @@ import app.lisan.platform.ModelFiles
 import app.lisan.platform.OrtAcousticModel
 import app.lisan.session.SessionLog
 import app.lisan.ui.AppDeps
+import app.lisan.ui.migrateWordIds
 import app.lisan.ui.LisanApp
 import kotlinx.coroutines.launch
 import java.io.File
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             val mushaf = loadMushaf(JuzPacks.texts(applicationContext) { File(it, "juz${it.name}.json") })
+            val db = LisanDb(AndroidSqliteDriver(LisanDb.Schema, applicationContext, "lisan.db"))
+            migrateWordIds(db) { loadMushaf() }
             val packs = runCatching { loadPackList() }.getOrNull()
             val logat = loadLogat().also { Skeleton.close = it.pairs } // before any aligner is built
             val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -72,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 isHot = { OrtTajwidModel.isHot(applicationContext) },
                 input = if (feed != null) FeedAudioInput(feed) else AndroidAudioInput(),
                 player = AndroidCorrectionPlayer(applicationContext),
-                db = LisanDb(AndroidSqliteDriver(LisanDb.Schema, applicationContext, "lisan.db")),
+                db = db,
                 hasMic = { checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
                 requestMic = { cb -> micCallback = cb; micRequest.launch(Manifest.permission.RECORD_AUDIO) },
                 prepare = { progress -> prepare(progress) },
