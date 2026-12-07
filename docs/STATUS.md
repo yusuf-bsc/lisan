@@ -1,6 +1,35 @@
-# STATUS · M1 native (2026-12-07)
+# STATUS · M1 native (2026-12-07 malam)
 
 Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
+
+## Putaran 2026-12-07 malam: penahanan tanda sesudah jeda napas, daftar rilis
+
+Keputusan pemilik:
+- Paket juz 2–10 tidak dipasang sekarang. Jalurnya tetap GitHub Release; tombol "Belum tersedia" sampai `base` diisi.
+- Tidak ada remote dan tidak ada push.
+
+**Penahanan tanda sesudah jeda napas (ADR 0019).** Tanda yang ditahan sesudah jeda napas kini lepas paling lambat 20
+frame sesudah bacaan berlanjut, begitu satu kata baru terbaca benar (sebelumnya 40 frame atau 2 kata). Aturan lama
+tetap berlaku selama pembaca masih mengulang, atau bila penahanan dimulai hanya oleh blank model.
+
+| Rekaman berisi 18 kesalahan, Lancar, Langsung | Sebelum | Sesudah |
+| --- | --- | --- |
+| Tanda sesudah jeda napas, dari bacaan berlanjut, maks (Note 9) | 4,25 s | **2,60 s** (6 tanda: 1,4–2,6 s) |
+| … offline (`FeedTest`), p50 / maks | 1,85 / 4,17 s | 1,85 / 2,49 s |
+| Suara palsu: Note 9 / harness 560 / harness 160 | 0% / 0,98% / 0,75% | **0%** / 0,98% / 0,75% |
+| Salah palsu: Note 9 / offline | 1,9% / 3 kata | 2,6% (+1: 78:38#8 إِلَّا sesudah waqaf ۖ) / 3 kata |
+| Awal kesalahan → suara, p50 (Note 9) | 2,97 s | 3,01 s |
+
+Total p50 hampir tidak berubah karena sisa jedanya adalah jeda napas pembaca sendiri (3,4–3,8 s di rekaman), tepat
+sesudah kata yang salah. Kesalahan itu baru pasti saat bacaan berlanjut. Ukuran baru: rekaman feed bisa diputar
+ulang offline (`tools/make_feed_case.py`, `FeedTest`), sama seperti di HP tetapi deterministik.
+
+**Daftar rilis:** `docs/RILIS-CHECKLIST.md` memuat:
+- lisensi dan izin (model CC BY-NC, data dan audio QF, font QCF, Tanzil, Apache/MIT/OFL);
+- pilihan bila izin audio tidak didapat;
+- isi README, catatan privasi;
+- langkah repo, Release, dan `base`;
+- build rilis dan uji akhir.
 
 ## Putaran 2026-12-07: akhir ayat, buka optimis, logat (butir 1–3)
 
