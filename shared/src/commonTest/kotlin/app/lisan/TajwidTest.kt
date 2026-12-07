@@ -2,6 +2,7 @@ package app.lisan
 
 import app.lisan.tajwid.TajwidCheck
 import app.lisan.tajwid.WhisperMel
+import app.lisan.tajwid.splitForModel
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -19,6 +20,15 @@ class TajwidTest {
         for ((row, col, want) in listOf(Triple(0, 0, 0.91848987), Triple(10, 25, 1.2378136), Triple(40, 25, -0.6727207),
             Triple(79, 49, -0.48219419), Triple(5, 49, 0.43598819)))
             assertTrue(abs(m[row * t + col] - want) < 1e-4, "mel[$row][$col] = ${m[row * t + col]}, want $want")
+    }
+
+    // a 70 s ayah with quiet breaths every ~20 s: pieces <= 28 s, each cut inside a quiet stretch
+    @Test fun longAyahIsCutAtPauses() {
+        val pcm = FloatArray(70 * 16000) { i -> if ((i / 16000) % 20 == 19) 0f else 0.3f * sin(i * 0.05).toFloat() }
+        val parts = splitForModel(pcm)
+        assertEquals(pcm.size, parts.sumOf { it.last - it.first + 1 })
+        assertTrue(parts.all { it.last - it.first + 1 <= 28 * 16000 }, parts.toString())
+        assertTrue(parts.dropLast(1).all { (it.last + 1) / 16000 % 20 == 19 }, "cuts in the quiet seconds: $parts")
     }
 
     private val check = TajwidCheck("""{"phonemes":["∅"],"ayat":{

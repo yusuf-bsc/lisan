@@ -2,7 +2,7 @@
 
     tools/.venv/Scripts/python tools/make_juz_pack.py 1 2 ... 10
     tools/.venv/Scripts/python tools/make_juz_pack.py --mut     (after tools/make_mutasyabihat.py: adds the pairs of
-        each built juz to its juzNN.json as "mutasyabihat": [[a, b], ...] and re-zips)
+        each built juz to its juzNN.json as "mutasyabihat": [[a, b], ...], rebuilds tajwid.json, re-zips)
 Output: .cache/packs/juzNN.zip = {juzNN.json (mushaf words, imla'i + Uthmani, model tokens, header lines, surahs),
         font/pNNN.ttf (QCF V2 page fonts), wbw/SSS_AAA_WWW.ogg (trimmed word audio), tajwid.json (tools/make_tajwid.py)}
         .cache/packs/manifest.json = {"packs": [{"juz", "file", "size", "sha256", "pages", "words"}]}
@@ -87,6 +87,10 @@ def add_mutasyabihat(packs):
         keys = {w['verse_key'] for w in data['words']}
         data['mutasyabihat'] = [[p['a'], p['b']] for p in pairs if p['a'] in keys or p['b'] in keys]
         json.dump(data, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        verses = sorted({w['verse_key'] for w in data['words']}, key=lambda k: tuple(map(int, k.split(':'))))
+        taj = {'phonemes': ['∅'] + json.load(open(T.CFG, encoding='utf-8'))['phonemes'],
+               'ayat': {k: T.ayah(*map(int, k.split(':'))) for k in verses}}
+        json.dump(taj, open(os.path.join(PACKS, f'juz{n:02d}', 'tajwid.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
         packs[n] = zip_pack(n, info['words'])
         print(f'juz {n}: {len(data["mutasyabihat"])} pasangan mutasyabihat', flush=True)
 

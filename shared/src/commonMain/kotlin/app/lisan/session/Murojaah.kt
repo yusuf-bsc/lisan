@@ -9,6 +9,7 @@ import app.lisan.tajwid.TajwidCheck
 import app.lisan.tajwid.TajwidModel
 import app.lisan.tajwid.TajwidNote
 import app.lisan.tajwid.WhisperMel
+import app.lisan.tajwid.splitForModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
@@ -111,12 +112,18 @@ class Murojaah(
             while (queuedMs.value > pacer.stepMs) delay(250) // the listener is behind: it comes first
             val model = tajwidModel() ?: return@launch
             val t0 = nowNs()
-            val mel = whisperMel.compute(pcm)
-            val t = minOf(3000, whisperMel.frames(pcm.size) and 1.inv()) // even, at most 30 s, as the model was trained
-            val full = whisperMel.frames(pcm.size)
-            val x = if (t == full) mel else FloatArray(80 * t) { mel[(it / t) * full + it % t] }
-            val (lp, frames) = model.run(x, t)
-            val ns = check.notes(vk, check.decode(lp, frames))
+            // the model takes at most 30 s: a long ayah is heard in pieces cut at its breath pauses
+            val heard = splitForModel(pcm).joinToString("") { r ->
+                val piece = pcm.copyOfRange(r.first, r.last + 1)
+                val full = whisperMel.frames(piece.size)
+                val t = full and 1.inv() // even, as the model was trained
+                if (t < 2) return@joinToString ""
+                val mel = whisperMel.compute(piece)
+                val x = if (t == full) mel else FloatArray(80 * t) { mel[(it / t) * full + it % t] }
+                val (lp, frames) = model.run(x, t)
+                check.decode(lp, frames)
+            }
+            val ns = check.notes(vk, heard)
             val ms = (nowNs() - t0) / 1_000_000
             tajwidNotes.update { it + ns }
             tajwidLines.update { it + """{"tajwid":"$vk","ms":$ms,"audio":${pcm.size / 16},"notes":"${ns.joinToString(" ") { "${it.word}:${it.kind}" }}"}""" }

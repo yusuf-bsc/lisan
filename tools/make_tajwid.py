@@ -20,8 +20,9 @@ MOSHAF = qt.MoshafAttributes(rewaya='hafs', madd_monfasel_len=4, madd_mottasel_l
 # rule classes the notes cover (others: izhar, hamzat wasl, tashdeed of non-nasals ... are not checked)
 KINDS = {
     'MottaselMaddRule': 'madd_long', 'LazimMaddRule': 'madd_long',
-    'MoshadadNoonRule': 'ghunnah', 'MoshadadMeemRule': 'ghunnah', 'IdghamGonnahNoonRule': 'ghunnah',
-    'IdghamMeemRule': 'ghunnah', 'GhonnahRule': 'ghunnah',
+    # idgham bighunnah is not checked: the model writes its ghunnah inconsistently on correct recitation (8 of 9 false
+    # notes on Husary 2:1-30, both on Qahtani An-Naba)
+    'MoshadadNoonRule': 'ghunnah', 'MoshadadMeemRule': 'ghunnah',
     'IkhfaaNoonRule': 'ikhfa', 'IkhfaaMeemRule': 'ikhfa', 'IqlabNoonRule': 'ikhfa', 'QalqalahRule': 'qalqalah',
 }
 

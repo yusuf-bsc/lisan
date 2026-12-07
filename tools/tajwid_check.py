@@ -1,7 +1,8 @@
 """PC check of the per-ayah tajwid notes (docs/ADR/0015): tajweed-v2 on whole-ayah clips of correct recitation, the
 same comparison as app/lisan/tajwid/TajwidCheck.kt. Every note printed here is a false one.
 
-    tools/.venv/Scripts/python tools/tajwid_check.py [reciter ...]
+    tools/.venv/Scripts/python tools/tajwid_check.py [reciter ...]          (An-Naba 1-40, public/bench-audio)
+    tools/.venv/Scripts/python tools/tajwid_check.py --everyayah Husary_64kbps 2 1 30 .cache/packs/juz01/tajwid.json
 """
 import json, os, sys, time
 import numpy as np, onnxruntime as ort
@@ -51,7 +52,57 @@ def notes(ref, rules, hyp):
     return out
 
 
+def split(x, max_s=28):
+    """Pieces <= max_s seconds cut at the quietest 80 ms of each piece's last third (TajwidCheck.kt splitForModel)."""
+    out, a, mx, win = [], 0, max_s * 16000, 1280
+    while len(x) - a > mx:
+        best, be = a + mx, 1e30
+        for s in range(a + mx * 2 // 3, a + mx - win + 1, win):
+            e = float((x[s:s + win] ** 2).sum())
+            if e < be:
+                be, best = e, s + win // 2
+        out.append(x[a:best]); a = best
+    return out + [x[a:]]
+
+
+def heard(sess, fe, x):
+    text = ''
+    for piece in split(x):
+        mel = fe(piece, padding=0)
+        mel = mel[:, :mel.shape[1] & ~1]
+        if mel.shape[1] < 2:
+            continue
+        lp = sess.run(None, {'mel': mel[None].astype(np.float32), 'riwaya': np.array([0], np.int64)})[0][0]
+        ids = lp.argmax(-1)
+        text += ''.join(VOC[k] for i, k in enumerate(ids) if k != 0 and (i == 0 or k != ids[i - 1]))
+    return text
+
+
+def everyayah(folder, surah, a, b, ref_path):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fetch_juz30 as F, make_harness as H
+    ref = json.load(open(ref_path, encoding='utf-8'))
+    sess = ort.InferenceSession(os.path.join(ROOT, 'public', 'models', 'tajweed-v2', 'model-int8.onnx'), providers=['CPUExecutionProvider'])
+    fe = FeatureExtractor(feature_size=80)
+    total, n, by, long_ = 0, 0, {}, 0
+    for k in range(a, b + 1):
+        p = os.path.join(ROOT, '.cache', 'everyayah', folder, '%03d%03d.mp3' % (surah, k))
+        F.get('https://everyayah.com/data/%s/%03d%03d.mp3' % (folder, surah, k), p)
+        x = H.load16k(p)
+        long_ += len(x) > 28 * 16000
+        r = ref['ayat'][f'{surah}:{k}']
+        ns = notes(r['ph'], r['rules'], heard(sess, fe, x))
+        n += len(r['rules']); total += len(ns)
+        for w, kind, name in ns:
+            by[kind] = by.get(kind, 0) + 1
+            print(f'{folder} {surah}:{k} kata {w}: {name} ({kind}) [{len(x) / 16000:.0f} s]')
+    print(f'catatan palsu {total} dari {n} aturan ({100 * total / max(1, n):.1f}%): {by}; ayat > 28 s: {long_}')
+
+
 def main():
+    if sys.argv[1:2] == ['--everyayah']:
+        f, s, a, b, ref = sys.argv[2:7]
+        return everyayah(f, int(s), int(a), int(b), ref)
     reciters = sys.argv[1:] or ['qahtani', 'husary']
     sess = ort.InferenceSession(os.path.join(ROOT, 'public', 'models', 'tajweed-v2', 'model-int8.onnx'), providers=['CPUExecutionProvider'])
     fe = FeatureExtractor(feature_size=80)

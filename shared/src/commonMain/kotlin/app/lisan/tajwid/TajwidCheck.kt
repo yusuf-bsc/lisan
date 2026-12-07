@@ -87,6 +87,27 @@ class TajwidCheck(jsons: List<String>) { // juz 30 (bundled) and the downloaded 
     }
 }
 
+/**
+ * Pieces of at most [maxS] seconds for tajweed-v2 (trained on clips up to 30 s), cut at the quietest 80 ms of the last
+ * third of each piece: a long ayah is read with breath pauses, so a cut there splits no letter.
+ */
+fun splitForModel(pcm: FloatArray, maxS: Int = 28): List<IntRange> {
+    val max = maxS * 16000; val win = 1280
+    val out = ArrayList<IntRange>(); var a = 0
+    while (pcm.size - a > max) {
+        var best = a + max; var bestE = Float.MAX_VALUE
+        var s = a + max * 2 / 3
+        while (s + win <= a + max) {
+            var e = 0f; for (i in s until s + win) e += pcm[i] * pcm[i]
+            if (e < bestE) { bestE = e; best = s + win / 2 }
+            s += win
+        }
+        out += a until best; a = best
+    }
+    out += a until pcm.size
+    return out
+}
+
 /** What a note says in the summary (heard, not judged). */
 fun TajwidNote.text() = when (kind) {
     "madd_long" -> "mad terdengar pendek"
