@@ -86,6 +86,12 @@ def word_records(v, vocab, mq):
     norm = mq[(s, a)]['normalized'].split(' ')
     if len(groups) == len(ws) + 4 and 'سْمِ' in norm[0]:  # model text glues basmalah onto e.g. 95:1
         groups, norm = groups[4:], norm[4:]
+    parts = [len(w['text_imlaei'].split(' ')) for w in ws]  # one mushaf word may be two (37:130 إِلْ يَاسِينَ)
+    if len(groups) != len(ws) and len(groups) == sum(parts):
+        gs, ns, i = [], [], 0
+        for k in parts:
+            gs.append([t for g in groups[i:i + k] for t in g]); ns.append(' '.join(norm[i:i + k])); i += k
+        groups, norm = gs, ns
     if len(groups) != len(ws):
         sys.exit(f'{v["verse_key"]}: {len(groups)} token words vs {len(ws)} mushaf words')
     out, gi = [], 0

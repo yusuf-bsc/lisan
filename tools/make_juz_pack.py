@@ -1,8 +1,9 @@
 """Juz packages for download (docs/ADR/0016): the same data the APK bundles for juz 30, one zip per juz.
 
     tools/.venv/Scripts/python tools/make_juz_pack.py 1 2 ... 10
-    tools/.venv/Scripts/python tools/make_juz_pack.py --mut     (after tools/make_mutasyabihat.py: adds the pairs of
-        each built juz to its juzNN.json as "mutasyabihat": [[a, b], ...], rebuilds tajwid.json, re-zips)
+    tools/.venv/Scripts/python tools/make_juz_pack.py --mut [a b] (after tools/make_mutasyabihat.py: adds the pairs of
+        each built juz, or only juz a..b, to its juzNN.json as "mutasyabihat": [[a, b], ...], rebuilds tajwid.json,
+        re-zips; a released pack must keep its bytes, so give the range of the new juz only)
 Output: .cache/packs/juzNN.zip = {juzNN.json (mushaf words, imla'i + Uthmani, model tokens, header lines, surahs),
         font/pNNN.ttf (QCF V2 page fonts), wbw/SSS_AAA_WWW.ogg (trimmed word audio), tajwid.json (tools/make_tajwid.py)}
         .cache/packs/manifest.json = {"packs": [{"juz", "file", "size", "sha256", "pages", "words"}]}
@@ -77,11 +78,13 @@ def zip_pack(n, words):
     return {'juz': n, 'file': os.path.basename(z), 'size': os.path.getsize(z), 'sha256': sha, 'pages': [pages[0], pages[-1]], 'words': words}
 
 
-def add_mutasyabihat(packs):
+def add_mutasyabihat(packs, only=None):
     """Pairs (tools/make_mutasyabihat.py) touching each built juz go into its juzNN.json; the zip is rebuilt."""
     pairs = [p for f in sorted(os.listdir(PACKS)) if f.startswith('mutasyabihat_')
              for p in json.load(open(os.path.join(PACKS, f), encoding='utf-8'))]
     for n, info in packs.items():
+        if only and n not in only:
+            continue
         path = os.path.join(PACKS, f'juz{n:02d}', f'juz{n:02d}.json')
         data = json.load(open(path, encoding='utf-8'))
         keys = {w['verse_key'] for w in data['words']}
@@ -102,8 +105,8 @@ def main():
     os.makedirs(PACKS, exist_ok=True)
     mf = os.path.join(PACKS, 'manifest.json')
     packs = {p['juz']: p for p in (json.load(open(mf))['packs'] if os.path.exists(mf) else [])}
-    if sys.argv[1:] == ['--mut']:
-        add_mutasyabihat(packs)
+    if sys.argv[1] == '--mut':
+        add_mutasyabihat(packs, set(range(int(sys.argv[2]), int(sys.argv[3]) + 1)) if len(sys.argv) > 3 else None)
         json.dump({'packs': [packs[k] for k in sorted(packs)]}, open(mf, 'w'), indent=1)
         return
     for n in map(int, sys.argv[1:]):

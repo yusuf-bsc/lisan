@@ -42,8 +42,11 @@ class Surah(val id: Int, val nameArabic: String, val name: String, val nameId: S
 
 class HeaderLine(val page: Int, val line: Int, val isSurahName: Boolean, val surah: Int)
 
-/** The bundled juz 30 plus downloaded juz packages ([jsons] in reading order: juz 1 first, docs/ADR/0016). */
-class Mushaf(jsons: List<String>) {
+/**
+ * The bundled juz 30 plus downloaded juz packages ([jsons] in reading order: juz 1 first, docs/ADR/0016); [marks] =
+ * files/marks.json (tools/make_marks.py).
+ */
+class Mushaf(jsons: List<String>, marks: String? = null) {
     constructor(json: String) : this(listOf(json))
     private val roots = jsons.map { Json.parseToJsonElement(it).jsonObject }
     val pages: List<Int> = roots.flatMap { r -> r["pages"]!!.jsonArray.map { it.jsonPrimitive.int } }.distinct().sorted()
@@ -76,6 +79,11 @@ class Mushaf(jsons: List<String>) {
     private val mutasyabihat: Set<String> = roots.flatMap { r -> r["mutasyabihat"]?.jsonArray.orEmpty().flatMap { p ->
         val (a, b) = p.jsonArray.map { it.jsonPrimitive.content }; listOf("$a|$b", "$b|$a") } }.toSet()
     fun isMutasyabihat(a: String, b: String) = "$a|$b" in mutasyabihat
+    private val marksRoot = marks?.let { Json.parseToJsonElement(it).jsonObject }
+    private fun keys(k: String) = marksRoot?.get(k)?.jsonArray?.map { it.jsonPrimitive.content }?.toSet().orEmpty()
+    /** Ayat that end a ruku' (the ع of Mushaf Standar Indonesia) and the 15 sajdah ayat. */
+    val rukuEnds: Set<String> = keys("ruku")
+    val sajdah: Set<String> = keys("sajdah")
 
     fun surah(id: Int) = surahs.first { it.id == id }
     fun wordsOfPage(page: Int) = words.indices.filter { words[it].page == page }
@@ -88,4 +96,5 @@ class Mushaf(jsons: List<String>) {
 
 /** Juz 30 from the APK after the downloaded packages ([packs]: juzNN.json texts, ascending juz). */
 @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
-suspend fun loadMushaf(packs: List<String> = emptyList()) = Mushaf(packs + app.lisan.res.Res.readBytes("files/juz30.json").decodeToString())
+suspend fun loadMushaf(packs: List<String> = emptyList()) = Mushaf(packs + app.lisan.res.Res.readBytes("files/juz30.json").decodeToString(),
+    app.lisan.res.Res.readBytes("files/marks.json").decodeToString())

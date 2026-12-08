@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -69,6 +70,9 @@ import kotlin.math.sin
 
 const val BASMALAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
 
+/** Madinah waqf marks (combining characters in the Uthmani text) as the small text a mushaf prints above the word. */
+private val WAQF = mapOf('ۖ' to "صلى", 'ۗ' to "قلى", 'ۚ' to "ج", 'ۛ' to "∴", 'ۙ' to "لا", 'ۘ' to "م")
+
 /** Display state of the whole page; [ui] null = plain reading (all words shown). */
 class PageView(
     val ui: SessionUi?,
@@ -110,7 +114,8 @@ fun MushafPage(mushaf: Mushaf, page: Int, view: PageView, modifier: Modifier = M
                                 val ws = slots[line].orEmpty()
                                 for (w in ws) {
                                     val idx = mushaf.indexOf[w.id]
-                                    WordBox(w, idx, ui, view, qcf, glyphSize, pitch,
+                                    val mark = if (w.isWord) "" else (if (w.verseKey in mushaf.sajdah) "۩" else "") + (if (w.verseKey in mushaf.rukuEnds) "ع" else "")
+                                    WordBox(w, idx, ui, view, qcf, glyphSize, pitch, mark,
                                         Modifier.onGloballyPositioned { c -> if (idx != null) bounds[idx] = c.boundsInRoot().translate(-origin.value) })
                                 }
                                 if (ws.size == 1) Spacer(Modifier.width(1.dp)) // keep a lone word on the right
@@ -133,10 +138,14 @@ fun MushafPage(mushaf: Mushaf, page: Int, view: PageView, modifier: Modifier = M
 
 @Composable
 private fun WordBox(w: Word, idx: Int?, ui: SessionUi?, view: PageView, qcf: FontFamily, fontSize: androidx.compose.ui.unit.TextUnit,
-                    pitch: androidx.compose.ui.unit.Dp, modifier: Modifier) {
-    if (!w.isWord) { // verse end marker
-        if (view.hideAyahNumbers) BasicText("۝", modifier.padding(horizontal = 1.dp), style = arabic(fontSize * 1.05f, C.text, fontSize * 1.4f))
-        else BasicText(w.code, modifier, style = TextStyle(fontFamily = qcf, fontSize = fontSize, color = C.text))
+                    pitch: androidx.compose.ui.unit.Dp, mark: String, modifier: Modifier) {
+    if (!w.isWord) { // verse end marker; [mark] (۩ sajdah, ع end of a ruku') sits above it and takes no line width
+        Box(modifier.height(pitch), contentAlignment = Alignment.Center) {
+            if (view.hideAyahNumbers) BasicText("۝", Modifier.padding(horizontal = 1.dp), style = arabic(fontSize * 1.05f, C.text, fontSize * 1.4f))
+            else BasicText(w.code, style = TextStyle(fontFamily = qcf, fontSize = fontSize, color = C.text))
+            if (mark.isNotEmpty()) BasicText(mark, Modifier.align(Alignment.TopCenter).offset(y = pitch * -0.14f).wrapContentWidth(unbounded = true),
+                style = arabic(fontSize * 0.5f, C.accentText, fontSize * 0.6f), softWrap = false)
+        }
         return
     }
     val state = if (ui == null || idx == null) WordState.REVEALED else ui.states[idx]
@@ -208,6 +217,8 @@ private fun WordBox(w: Word, idx: Int?, ui: SessionUi?, view: PageView, qcf: Fon
             }
             BasicText(w.code, style = TextStyle(fontFamily = qcf, fontSize = fontSize, color = if (glyphVisible) color else Color.Transparent))
         }
+        // a hidden word still shows its waqf mark (the glyph carries it only when visible): where to stop is not the text
+        if (!glyphVisible) w.waqf?.let { k -> BasicText(WAQF[k].orEmpty(), Modifier.align(Alignment.TopEnd), style = arabic(fontSize * 0.42f, C.muted, fontSize * 0.5f), softWrap = false) }
         if (state == WordState.HINTED && hint == 1) { // first letter of the word, right edge (start of the word in RTL)
             BasicText(clusters(w.text).firstOrNull().orEmpty(), Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
                 style = arabic(19.sp, C.text, 30.sp))

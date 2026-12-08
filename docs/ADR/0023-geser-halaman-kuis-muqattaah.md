@@ -39,8 +39,13 @@
 - `ReplayTest`, Husary 7:1–7:6: 7:1 berubah dari Salah menjadi Ragu. Kata lain tidak berubah (53 kata benar).
 - Pada Husary, "لِلْمُؤْمِنِينَ" (akhir 7:2, madd panjang) tidak ditulis model selama 7 detik, bahkan setelah dengar
   ulang. Kata itu tidak ditandai apa pun dan bacaan berlanjut. Ini keterbatasan model, dicatat saja.
-- Pencari posisi, harness sebelum dan sesudah identik: lompat 45/46, Salah palsu 1,9%, lompat palsu 0. Kasus harness
-  tidak ada yang kembar.
+- Pencari posisi, harness Lancar sebelum → sesudah:
+  - lompat terdeteksi 45/46 → 45/46, dan lompat palsu di sesi panjang 0 → 0;
+  - posisi baru ketemu p50 1,8 → 2,0 s, karena posisi yang ambigu menunggu bukti berikutnya;
+  - Salah palsu di kasus lompat 3,4% → 3,7%, keseluruhan 1,9% → 2,0%;
+  - suara palsu 0,98% → 0,95%.
+  - Run pertama yang tampak "identik" ternyata masih membaca sumber lama, karena kompilasi dimulai sebelum perubahan
+    tersimpan.
 - An-Naba 1–40, Husary dan al-Qahtani: tanpa lompat.
 
 ## Batasan

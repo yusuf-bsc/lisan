@@ -110,6 +110,215 @@
     201
    ],
    "words": 2389
+  },
+  {
+   "juz": 11,
+   "file": "juz11.zip",
+   "size": 23100039,
+   "sha256": "b08110e725db66a3914b038e72556aae24e1e6d57085ddde45e9d0352fd9992e",
+   "pages": [
+    201,
+    221
+   ],
+   "words": 2657
+  },
+  {
+   "juz": 12,
+   "file": "juz12.zip",
+   "size": 22770632,
+   "sha256": "b928006d45def107496afb30d8dbb7451836ab63e8dfae69e715aab17d6d865e",
+   "pages": [
+    222,
+    241
+   ],
+   "words": 2693
+  },
+  {
+   "juz": 13,
+   "file": "juz13.zip",
+   "size": 23158115,
+   "sha256": "cfbc1547807b2e272cb2db344c7a2eb0aee64177eb7050629c73972aaaf52f32",
+   "pages": [
+    242,
+    261
+   ],
+   "words": 2613
+  },
+  {
+   "juz": 14,
+   "file": "juz14.zip",
+   "size": 22067016,
+   "sha256": "24dbab2ec7b6945dffaad2fd5e4c46ffa4fcede2cf502ca7837d3a876d5595e1",
+   "pages": [
+    262,
+    281
+   ],
+   "words": 2499
+  },
+  {
+   "juz": 15,
+   "file": "juz15.zip",
+   "size": 22554865,
+   "sha256": "22f3cc2996bb47263922d2885cc35880d3410719427569684d6ceb2ef7703e51",
+   "pages": [
+    282,
+    301
+   ],
+   "words": 2684
+  },
+  {
+   "juz": 16,
+   "file": "juz16.zip",
+   "size": 22470232,
+   "sha256": "ed01e2dcc7586f57c5344a9410f0197f76a6f6f1ceaec08c67596d92e1ccb634",
+   "pages": [
+    302,
+    321
+   ],
+   "words": 2747
+  },
+  {
+   "juz": 17,
+   "file": "juz17.zip",
+   "size": 20663907,
+   "sha256": "9bf263d52897951fce48622b5dba704a14db75fd657c6479f9474b6d26a27737",
+   "pages": [
+    322,
+    341
+   ],
+   "words": 2443
+  },
+  {
+   "juz": 18,
+   "file": "juz18.zip",
+   "size": 22566019,
+   "sha256": "5ebbf10f20aa23d7ac51e3cb6db7ab733f1666b36b473b79dfe8c09a36b8fc10",
+   "pages": [
+    342,
+    361
+   ],
+   "words": 2641
+  },
+  {
+   "juz": 19,
+   "file": "juz19.zip",
+   "size": 21856585,
+   "sha256": "7643c6d1d20f3762623608ea65c35cd767a1a3d84d0053ba03601d9537f1db18",
+   "pages": [
+    362,
+    381
+   ],
+   "words": 2611
+  },
+  {
+   "juz": 20,
+   "file": "juz20.zip",
+   "size": 20563800,
+   "sha256": "d09405464805d56b61cb725f1d7e0d24757ac704e99e2d146230b2e42f97bcde",
+   "pages": [
+    382,
+    401
+   ],
+   "words": 2554
+  },
+  {
+   "juz": 21,
+   "file": "juz21.zip",
+   "size": 20377714,
+   "sha256": "c2cc48f482beec9b806663a579728efb2930caf3a1eec5a121bfe749e47cd94a",
+   "pages": [
+    402,
+    421
+   ],
+   "words": 2582
+  },
+  {
+   "juz": 22,
+   "file": "juz22.zip",
+   "size": 20375703,
+   "sha256": "4a12bcdf14ad08a7aeebcf6eb465a7a63d7012db682869c79a9d0782eca8a06c",
+   "pages": [
+    422,
+    441
+   ],
+   "words": 2638
+  },
+  {
+   "juz": 23,
+   "file": "juz23.zip",
+   "size": 21140427,
+   "sha256": "96966955409da6cf1ff0630622661a0740f85a21f505a5e059c0aad2aa2f70a7",
+   "pages": [
+    442,
+    461
+   ],
+   "words": 2627
+  },
+  {
+   "juz": 24,
+   "file": "juz24.zip",
+   "size": 19636184,
+   "sha256": "1f01a7f5963104df00fa015100c82865b72ea8c9296f0e22de3e69693c19c138",
+   "pages": [
+    462,
+    481
+   ],
+   "words": 2520
+  },
+  {
+   "juz": 25,
+   "file": "juz25.zip",
+   "size": 22075828,
+   "sha256": "d995c280a73f685f7849219ffe7ba9ef99f36f2528c71931c11dfe7f80c7e8e5",
+   "pages": [
+    482,
+    502
+   ],
+   "words": 2668
+  },
+  {
+   "juz": 26,
+   "file": "juz26.zip",
+   "size": 20498510,
+   "sha256": "9dd9d3f6276ddd5c34d9afafde759373b96a506ea28123e146078af07648523a",
+   "pages": [
+    502,
+    521
+   ],
+   "words": 2612
+  },
+  {
+   "juz": 27,
+   "file": "juz27.zip",
+   "size": 21485484,
+   "sha256": "2688fc373a3ffafd19d45dc609d9a6e29f8d46484487423ae156f0ea4484ea1b",
+   "pages": [
+    522,
+    541
+   ],
+   "words": 2528
+  },
+  {
+   "juz": 28,
+   "file": "juz28.zip",
+   "size": 20870259,
+   "sha256": "599dea8e66495f40e359867ee4046b9182ce1846ed7d7fabb4ac7ad8e8c6340f",
+   "pages": [
+    542,
+    561
+   ],
+   "words": 2618
+  },
+  {
+   "juz": 29,
+   "file": "juz29.zip",
+   "size": 21644855,
+   "sha256": "d9d310b1709aad25242644f26f7673e074d354021c003533032d561d690082c5",
+   "pages": [
+    562,
+    581
+   ],
+   "words": 2661
   }
  ]
 }

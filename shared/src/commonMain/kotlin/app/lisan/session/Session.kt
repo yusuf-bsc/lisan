@@ -424,8 +424,9 @@ class Session(
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))
                 }
                 seg.allPassed -> skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip) // no letter of it heard: not said
+                // Ketat: a letter heard as its makhraj partner (ذ as ز, ح as ه) is evidence enough for the voice too
                 else -> wrong(w, if (Skeleton.of(heardTxt) == words[w].letters) ErrorKind.HARAKAT else ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs,
-                    sound = seg.score < cfg.soundScore)
+                    sound = seg.score < cfg.soundScore || cfg.strict && makhrajSlips(w, heardTxt).isNotEmpty())
             }
             Aligner.Kind.SUBST -> if (!reRead && !overlapped) wrong(w, ErrorKind.SUBSTITUTION, heardTxt, startMs, endMs, tMs, sound = cfg.soundSubst)
             Aligner.Kind.SKIP -> if (!reRead && !overlapped) skipped(w, startMs, endMs, tMs, sound = cfg.soundSkip)

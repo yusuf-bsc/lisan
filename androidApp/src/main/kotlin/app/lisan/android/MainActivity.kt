@@ -166,21 +166,28 @@ private class FeedAudioInput(private val file: File) : AudioInput {
  * Session log (debug builds): files/sessions/<date>.jsonl on external app storage, plus <date>.f32 (16 kHz float32,
  * the `--es feed` format) of the session audio; the newest 10 files are kept. Release builds write nothing.
  */
-private class FileSessionLog(dir: File) : SessionLog {
-    private val stamp = File(dir.apply { mkdirs() }.also { d -> d.listFiles()?.sortedByDescending { it.name }?.drop(9)?.forEach { it.delete() } },
-        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
-    private val out = File(stamp.path + ".jsonl").bufferedWriter()
+private class FileSessionLog(private val dir: File) : SessionLog {
+    // made on the first line: a screen left without reading (a page swipe) writes nothing and deletes nothing
+    private val stamp by lazy {
+        dir.mkdirs()
+        dir.listFiles()?.groupBy { it.nameWithoutExtension }?.toSortedMap(reverseOrder())?.values?.drop(KEEP - 1)?.flatten()?.forEach { it.delete() }
+        File(dir, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
+    }
+    private val out by lazy { File(stamp.path + ".jsonl").bufferedWriter() }
     private var closed = false
     private var lines = 0
 
     // flushed every second or so: the log must survive the app being killed mid-session
     @Synchronized override fun line(json: String) { if (!closed) { out.write(json); out.newLine(); if (++lines % 16 == 0) out.flush() } }
     override fun audio(pcm16k: ShortArray) {
+        if (lines == 0 || pcm16k.isEmpty()) return
         Thread({
             val bb = java.nio.ByteBuffer.allocate(pcm16k.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             for (s in pcm16k) bb.putFloat(s / 32768f)
             File(stamp.path + ".f32").writeBytes(bb.array())
         }, "lisan-log-audio").start()
     }
-    @Synchronized override fun close() { if (!closed) { closed = true; out.close() } }
+    @Synchronized override fun close() { if (!closed) { closed = true; if (lines > 0) out.close() } }
+
+    private companion object { const val KEEP = 20 } // sessions (.jsonl + .f32), ~4 MB audio per minute
 }

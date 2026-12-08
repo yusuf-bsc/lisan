@@ -3,6 +3,21 @@
 Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). Angka HP diukur di **Galaxy Note 9
 (SM-N960F, Android 10)**, kecuali bagian A52.
 
+## Putaran 2026-12-08 petang: suara makhraj, tanda ع/۩/waqaf, paket juz 11–29 (ADR 0024)
+
+- **Suara koreksi makhraj (Ketat).** Laporan: sengaja salah makhraj, tetapi tidak ada suara. Sesi An-Naba pemilik
+  mencatat 3 Salah (78:3, 78:18, 78:22), tetapi suara hanya untuk skor < −7. Kini Salah yang hurufnya terdengar sebagai
+  pasangan makhraj juga bersuara. Harness Ketat: suara pada kata salah 41/60 → 48/60, suara palsu 0,98% → 1,01%.
+- **Tanda halaman:**
+  - ع di atas nomor ayat akhir ruku' (558 ruku');
+  - ۩ di atas 15 ayat sajdah;
+  - tanda waqaf Madinah tetap tampil di atas kata yang tertutup di mode Hafalan.
+  - Jumlah tanda waqaf mengikuti Mushaf Madinah; tanda waqaf Mushaf Standar Indonesia tidak ditambahkan.
+- **Paket juz 11–29** dibangun dan diunggah ke rilis `juz-v1`. `packs.json` di APK diperbarui. Ayat 37:130 (إِلْ
+  يَاسِينَ, satu kata mushaf berisi spasi) membuat token model tidak cocok, lalu diperbaiki di `word_records`.
+- **Log debug:** rekaman uji pemilik pukul 15.34–15.37 terhapus oleh 9 geseran halaman (dulu yang disimpan hanya 9
+  file terakhir). Kini file dibuat saat mic mulai, dan yang disimpan 20 sesi.
+
 ## Putaran 2026-12-08 sore: geser halaman, kuis berlanjut, muqatta'ah (ADR 0023)
 
 - **Geser halaman** di layar murojaah, seperti mushaf (kanan = halaman berikutnya). Halaman yang digeser memulai sesi
@@ -19,7 +34,8 @@ Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). 
   - Penyebab: pencari posisi memberi ٱلْجِبَالُ (78:20 dan 101:5) skor kembar 5 = 5, dan pemenangnya ditentukan urutan
     HashMap. Kembar serupa: جَهَنَّمَ, أَفْوَاجًا, ٱلسَّمَـٰوَٰتِ.
   - Perbaikan: bila tempat lain yang jauh sama cocoknya, posisi tidak dipindah.
-  - Harness sebelum/sesudah identik: lompat 45/46, Salah palsu 1,9%, lompat palsu 0.
+  - Harness Lancar: lompat 45/46 tetap dan lompat palsu 0. Posisi baru ketemu p50 1,8 → 2,0 s. Salah palsu 1,9% →
+    2,0%.
   - Husary dan al-Qahtani An-Naba 1–40: tanpa lompat (170 dan 173 kata Benar).
 
 ## Putaran 2026-12-08 siang: 5 laporan bug (ADR 0021)
