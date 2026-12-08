@@ -1,5 +1,5 @@
 {
- "base": "",
+ "base": "https://github.com/yusuf-bsc/lisan/releases/download/juz-v1/",
  "packs": [
   {
    "juz": 1,
