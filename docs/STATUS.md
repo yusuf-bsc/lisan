@@ -1,6 +1,28 @@
 # STATUS · M1 native (2026-12-08)
 
-Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
+Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). Angka HP diukur di **Galaxy Note 9
+(SM-N960F, Android 10)**, kecuali bagian A52.
+
+## Rilis 0.1.0 (2026-12-08)
+
+- **Release:**
+  - `juz-v1`: `juz01.zip` … `juz10.zip` + `manifest.json`; `base` di `packs.json` menunjuk ke sini;
+  - `v0.1.0`: `lisan-0.1.0.apk`, rilis bertanda tangan (CN=Lisan, keystore di luar repo), versionCode 1.
+- **Uji APK rilis di Note 9** (dipasang berdampingan dengan build debug):
+  - Juz 1–10 menampilkan ukuran unduhan;
+  - Unduh Juz 10: Wi-Fi dimatikan di ±25% → "Gagal", lalu Wi-Fi dinyalakan dan Unduh diketuk lagi → unduhan
+    lanjut dari 23%, tidak mulai dari nol;
+  - selesai → aplikasi memuat ulang, Juz 10 "terpasang", halaman 182 tampil dengan font halaman QCF, mulai dari Al-Anfal
+    41. Paket tetap ada setelah APK diperbarui.
+- **Diperbaiki dari uji ini:**
+  - pesan gagal unduh dulu menampilkan teks sistem mentah ("Read error: ssl=0x…"). Sekarang: "koneksi terputus atau
+    penyimpanan penuh". Alasan buatan sendiri, seperti checksum, tetap tampil;
+  - jadwal Beranda menulis "ayat 1–75" untuk Al-Anfal, padahal yang terpasang mulai ayat 41. Sekarang rentangnya ayat
+    yang benar-benar dimuat.
+- **Belum diuji:**
+  - suara koreksi dari paket juz 10 saat membaca sungguhan;
+  - pemblokiran host lain lewat proxy;
+  - mode pesawat dengan juz unduhan.
 
 ## Ikon aplikasi dan splash (2026-12-08)
 

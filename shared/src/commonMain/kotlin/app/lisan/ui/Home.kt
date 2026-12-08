@@ -113,7 +113,7 @@ fun AppState.plan(): List<PlanItem> {
     return review + surahs.take(4 - review.size).map { id ->
         val r = m.firstWordOfSurah(id)..m.lastWordOfSurah(id)
         val done = recent.firstOrNull { deps.localEpochDay(it.started_at) == today && it.first_word.toString() == m.words[r.first].id }
-        PlanItem(m.surah(id).name, r, m.words[r.first].page, "ayat 1–${m.surah(id).verses}", done?.score?.toInt())
+        PlanItem(m.surah(id).name, r, m.words[r.first].page, "ayat ${m.words[r.first].ayah}–${m.words[r.last].ayah}", done?.score?.toInt())
     }
 }
 

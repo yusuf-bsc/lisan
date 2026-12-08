@@ -327,7 +327,11 @@ private fun PackRow(app: AppState, scope: CoroutineScope, no: String, title: Str
             scope.launch {
                 app.deps.download(pack) { p -> progress = p }
                     .onSuccess { msg = "Terpasang. Memuat ulang…"; app.deps.restart() }
-                    .onFailure { progress = -1f; msg = "Gagal: ${it.message ?: "jaringan"}. Ketuk Unduh untuk melanjutkan." }
+                    .onFailure { e ->
+                        // JuzPacks' own reasons (require/check/error) are short Indonesian; system I/O messages are not
+                        val why = if (e is IllegalStateException || e is IllegalArgumentException) e.message else null
+                        progress = -1f; msg = "Gagal: ${why ?: "koneksi terputus atau penyimpanan penuh"}. Ketuk Unduh untuk melanjutkan."
+                    }
             }
         }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             BasicText(if (ready) "Unduh" else "Belum tersedia", style = ui(15.sp, 600, if (ready) C.accentText else C.muted))
