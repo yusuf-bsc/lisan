@@ -8,7 +8,7 @@ Lisan memutar bacaan qari untuk kata yang benar. Semua pengenalan suara berjalan
 > Lisan adalah alat bantu latihan. Penilaian bacaan tetap pada guru Anda.
 
 Lisan gratis selamanya, tanpa iklan, tanpa langganan, dan tanpa fitur berbayar. Juz 30 (An-Naba' sampai An-Nas,
-halaman Madinah 582–604) sudah ada di aplikasi. Juz 1–10 bisa diunduh dari dalam aplikasi (Pilih bacaan → Juz).
+halaman Madinah 582–604) sudah ada di aplikasi. Juz 1–29 bisa diunduh dari dalam aplikasi (Pilih bacaan → Juz).
 
 ## Fitur
 

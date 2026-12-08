@@ -3,11 +3,16 @@
 Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). Angka HP diukur di **Galaxy Note 9
 (SM-N960F, Android 10)**, kecuali bagian A52.
 
-## Putaran 2026-12-08 petang: suara makhraj, tanda ع/۩/waqaf, paket juz 11–29 (ADR 0024)
+## Rilis 0.1.1 (2026-12-08)
 
-- **Suara koreksi makhraj (Ketat).** Laporan: sengaja salah makhraj, tetapi tidak ada suara. Sesi An-Naba pemilik
-  mencatat 3 Salah (78:3, 78:18, 78:22), tetapi suara hanya untuk skor < −7. Kini Salah yang hurufnya terdengar sebagai
-  pasangan makhraj juga bersuara. Harness Ketat: suara pada kata salah 41/60 → 48/60, suara palsu 0,98% → 1,01%.
+- Tag `v0.1.1` di `main`, APK `lisan-0.1.1.apk`. Isinya ADR 0021–0024, dan juz 1–29 bisa diunduh.
+
+## Putaran 2026-12-08 petang: tanda ع/۩/waqaf, paket juz 11–29 (ADR 0024)
+
+- **Suara koreksi makhraj (Ketat): tidak dipakai.** Laporan: sengaja salah makhraj, tetapi tidak ada suara. Sesi
+  An-Naba pemilik mencatat 3 Salah (78:3, 78:18, 78:22), tetapi suara hanya untuk skor < −7. Membunyikan Salah
+  makhraj diukur (suara pada kata salah 41/60 → 48/60, suara palsu 0,98% → 1,01%). Pemilik memilih tidak menaikkan
+  suara palsu, jadi perubahan itu dibatalkan.
 - **Tanda halaman:**
   - ع di atas nomor ayat akhir ruku' (558 ruku');
   - ۩ di atas 15 ayat sajdah;

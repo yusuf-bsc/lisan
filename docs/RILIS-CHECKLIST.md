@@ -63,8 +63,8 @@ Apa pun pilihannya, catat sumber dan lisensinya di Tentang, README, dan `source`
 1. [ ] Buat repo GitHub (mulai privat). Tambahkan remote, lalu push branch yang siap. **Jangan** push `.cache/`, model,
        audio, atau keystore (cek `.gitignore`).
 2. [ ] Bangun paket: `tools/.venv/Scripts/python tools/make_juz_pack.py 1 2 … 29`, lalu
-       `tools/make_mutasyabihat.py 1 29` dan `tools/make_juz_pack.py --mut`. Juz 1–10 sudah ada di `.cache/packs/`
-       (218,7 MB).
+       `tools/make_mutasyabihat.py 1 29` dan `tools/make_juz_pack.py --mut a b` dengan a–b = juz baru saja. Juz 1–29
+       sudah dirilis di `juz-v1` (628,6 MB); zip yang sudah dirilis tidak boleh dikemas ulang.
 3. [ ] Buat Release, mis. tag `juz-v1`, lalu unggah `juz01.zip` … `juz29.zip` dan `manifest.json`.
 4. [ ] Salin `manifest.json` ke `shared/src/commonMain/composeResources/files/packs.json`, lalu isi
        `"base": "https://github.com/<pemilik>/<repo>/releases/download/juz-v1/"` (harus `https://`, diakhiri `/`).

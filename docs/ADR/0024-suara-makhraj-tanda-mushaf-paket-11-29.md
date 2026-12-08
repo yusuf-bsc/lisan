@@ -1,4 +1,4 @@
-# ADR 0024 · Suara koreksi makhraj di Ketat, tanda ع/۩/waqaf, paket juz 11–29
+# ADR 0024 · Tanda ع/۩/waqaf, paket juz 11–29 (suara koreksi makhraj: diukur, tidak dipakai)
 
 - Status: diterima (2026-12-08)
 - Laporan dan permintaan pemilik:
@@ -8,9 +8,11 @@
 
 ## Keputusan
 
-1. **Mode Ketat: Salah karena makhraj ikut bersuara.** Suara koreksi tetap hanya untuk bukti kuat (ADR 0010, 0013),
-   yaitu skor < −7, kata tidak cocok sama sekali, atau kata terlewat. Di Ketat, Salah yang hurufnya terdengar sebagai
-   pasangan makhrajnya (`makhrajSlips`: ذ→ز, ح→ه, ط→ت, dan pasangan lain di logat.json) kini juga bersuara.
+1. **Suara koreksi untuk Salah makhraj di Ketat: diukur, lalu tidak dipakai** (keputusan pemilik, 2026-12-08). Suara
+   tetap hanya untuk bukti kuat (ADR 0010, 0013): skor < −7, kata tidak cocok sama sekali, atau kata terlewat.
+   - Yang diukur: di Ketat, Salah yang hurufnya terdengar sebagai pasangan makhrajnya (`makhrajSlips`: ذ→ز, ح→ه,
+     ط→ت, dan pasangan lain di logat.json) ikut bersuara.
+   - Pemilik memilih tidak menaikkan suara palsu (0,98% → 1,01%). Salah makhraj tetap ditandai merah, tanpa suara.
    - Sesi An-Naba pemilik (15.37) mencatat 3 Salah (78:3 ٱلَّذِى, 78:18 يُنفَخُ, 78:22 لِّلطَّـٰغِينَ), semuanya kata
      dengan huruf berpasangan makhraj. Rekamannya hilang (butir 4), jadi bunyinya tidak bisa diperiksa.
    - Lancar tidak berubah: di sana pasangan itu dianggap satu huruf.
@@ -36,7 +38,7 @@
 
 ## Ukuran
 
-Harness Ketat. "Sebelum" adalah kode sebelum ADR 0023 butir 5; "sesudah" berisi butir 1 ini ditambah penolakan skor
+Harness Ketat untuk butir 1 (tidak dipakai). "Sebelum" adalah kode sebelum ADR 0023 butir 5; "sesudah" berisi butir 1 ditambah penolakan skor
 kembar (ADR 0023 butir 5). Efek butir 5 saja terlihat di Lancar: suara palsu 0,98% → 0,95%, Salah palsu 1,9% → 2,0%.
 
 | | sebelum | sesudah |
