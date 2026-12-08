@@ -1,0 +1,20 @@
+Lisan
+Copyright 2026 Ghiffari
+
+Kode sumber Lisan berlisensi Apache License 2.0 (lihat LICENSE).
+
+Lisan memakai dan menyertakan komponen pihak ketiga dengan lisensinya masing-masing:
+
+- Tilawi Quran ASR FastConformer, versi streaming (yousifgamalo/quran-asr-onnx): CC BY-NC 4.0
+  https://creativecommons.org/licenses/by-nc/4.0/
+  Diubah: model fp32 dikuantisasi ulang (hanya MatMul ke int8), tools/requantize.py.
+  Karena lisensi NC, Lisan dan turunannya yang memakai model ini tidak boleh dipakai secara komersial.
+- Hisnlabs/tajweed-v2 (int8), encoder dasar tarteel-ai/whisper-base-ar-quran: Apache License 2.0, tanpa perubahan.
+- Teks Utsmani dan imla'i, tata letak mushaf, audio per kata: Quran.com / Quran Foundation (api.quran.com,
+  audio.qurancdn.com). Teks Utsmani untuk model: Tanzil (https://tanzil.net), CC BY 3.0.
+- Font mushaf QCF V2 dan KFGQPC Uthmanic Script HAFS: King Fahd Glorious Qur'an Printing Complex.
+- Font Inter: Rasmus Andersson, SIL Open Font License 1.1.
+- ONNX Runtime: Microsoft, MIT License.
+- adhan2 (Batoul Apps): MIT License.
+- quran-transcript (obadx): MIT License, hanya dipakai di PC untuk membuat teks fonetik rujukan tajwid.
+- Kotlin, kotlinx, Compose Multiplatform, AndroidX, SQLDelight: Apache License 2.0.
