@@ -12,8 +12,9 @@ design/
 ├── tokens.css            variabel CSS + gaya referensi state kata
 ├── Lisan Murojaah.figcraft   file desain sumber
 ├── screens/              PNG @2x tiap layar dan state, urut alur
+├── pratinjau-ikon/       01–07 konsep ikon yang tidak dipakai; 08 cek ikon final
 └── assets/
-    ├── ikon/             16 ikon SVG 24×24, warna currentColor
+    ├── ikon/             16 ikon UI SVG 24×24 (currentColor) + lapisan ikon aplikasi ic_launcher_* dan lisan-ikon-512.png
     ├── latar/            6 gambar latar layar depan per waktu (JPG 768×1344)
     ├── masjid/           (lama) siluet masjid vektor, tidak dipakai lagi
     ├── langit/           (lama) bulan dan matahari vektor, tidak dipakai lagi
@@ -176,6 +177,43 @@ Layar depan memakai 6 gambar ilustrasi dari `assets/latar/` sebagai latar penuh 
 - Gambar sumber 768×1344. Di layar 390×844 @3x gambar sedikit diperbesar; bila ada versi beresolusi lebih tinggi (≥ 1290×2796), ganti file dengan nama yang sama.
 - `assets/masjid/` dan `assets/langit/` adalah aset latar versi lama (vektor). Tidak dipakai lagi; boleh dihapus.
 - Di Android (Compose): simpan gambar di `res/drawable-nodpi/` dengan nama tanpa tanda hubung (mis. `beranda_subuh.jpg`), tampilkan dengan `Image(painterResource(...), contentScale = ContentScale.Crop, alignment = Alignment.Center, modifier = Modifier.fillMaxSize())` di lapisan paling bawah. Bayangan judul Isya: `TextStyle(shadow = Shadow(Color(0xB3020C1C), Offset.Zero, blurRadius = 12f))`. Compose hanya menerima satu bayangan per teks, jadi pakai blur 12 tanpa spread dan cek ulang keterbacaan "ah" di depan bulan. Pill tanggal: `Modifier.background(color, RoundedCornerShape(8.dp))`; efek blur latar boleh dilewati di Android < 12 karena warnanya sudah cukup pekat.
+
+## Ikon aplikasi
+
+Ikon memakai logo buatan pemilik proyek: bulan sabit emas yang ujung kanannya naik seperti huruf, kubah masjid toska, dan bintang delapan sudut, di atas navy. File asli raster 1254×1254 sudah ditelusuri ulang jadi vektor (selisih dengan aslinya ±200 piksel tepi dari 1,57 juta). Konsep kufi di `pratinjau-ikon/01–07` tidak dipakai.
+
+| Warna | Hex | Dipakai di |
+| --- | --- | --- |
+| Navy latar | `#031833` | `ic_launcher_background`, splash, ikon 512 |
+| Emas | `#F4C983` | bulan sabit, bintang |
+| Toska | `#40B7B8` | kubah, titik di puncak kubah |
+
+Navy ikon sengaja mengikuti logo (`#031833`), sedikit lebih gelap dari navy Isya di UI (`#0A1D38`). Emas dan toska hanya untuk ikon; jangan dijadikan token UI.
+
+File di `assets/ikon/`:
+
+| File | Ukuran | Isi |
+| --- | --- | --- |
+| `ic_launcher_foreground.svg` / `.png` | 432×432 (108 dp @xxxhdpi) | logo berwarna, latar transparan. Lingkaran terluar logo berjari-jari 126 px di tengah, di dalam zona aman 66 dp (r 132 px) |
+| `ic_launcher_background.svg` / `.png` | 432×432 | navy `#031833` polos |
+| `ic_launcher_monochrome.svg` / `.png` | 432×432 | bentuk yang sama, putih di atas transparan. Sistem yang mewarnai |
+| `lisan-ikon-512.png` | 512×512 | ikon penuh tanpa mask, untuk README GitHub dan listing Play Store |
+
+Penerapan di Android:
+
+- Impor ketiga SVG lewat Android Studio (**New › Vector Asset › Local file**) ke `res/drawable/` dengan nama yang sama. Path memakai aturan isi even-odd; pastikan hasil XML-nya punya `android:fillType="evenOdd"`, kalau tidak lengkung jendela di bawah kubah tertutup.
+- `res/mipmap-anydpi-v26/ic_launcher.xml` dan `ic_launcher_round.xml`:
+  ```xml
+  <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+      <background android:drawable="@drawable/ic_launcher_background"/>
+      <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+      <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
+  </adaptive-icon>
+  ```
+  `ic_launcher_background` boleh diganti `@color/ic_launcher_bg` (`#031833`).
+- minSdk di bawah 26: buat PNG mipmap lama dari `lisan-ikon-512.png` lewat **Image Asset** Android Studio.
+- Splash Android 12+: `windowSplashScreenBackground` = `#031833`, `windowSplashScreenAnimatedIcon` = `@drawable/ic_launcher_foreground`. Logo muat di lingkaran splash karena diameter lingkaran terluarnya hanya 58% kanvas (batasnya 2/3).
+- Cek mask bulat, squircle, kotak membulat, monochrome, dan ukuran 48/24 dp ada di `pratinjau-ikon/08-cek-ikon-final.png`. Di 24 dp titik di puncak kubah hilang dan jendela kubah tinggal garis; itu wajar dan tidak perlu versi kecil terpisah.
 
 ## Privasi (wajib)
 

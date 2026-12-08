@@ -42,4 +42,5 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-splashscreen:1.0.1") // Android 12 splash, also shown on older Android
 }

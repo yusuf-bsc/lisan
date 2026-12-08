@@ -11,10 +11,12 @@
 
     <application
         android:label="Lisan"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.Lisan">
+        android:theme="@style/Theme.Lisan.Starting">
         <activity
             android:name=".MainActivity"
             android:exported="true"

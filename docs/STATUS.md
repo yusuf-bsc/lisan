@@ -2,6 +2,28 @@
 
 Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
 
+## Ikon aplikasi dan splash (2026-12-08)
+
+- **Ikon:**
+  - adaptive icon `mipmap-anydpi-v26/ic_launcher(_round).xml`: foreground, latar navy `#031833`, monochrome;
+  - ketiga lapisannya dibuat dari `design/assets/ikon/*.svg` lewat `tools/svg_to_vector.py` (108 dp, `<g>`/`<circle>`/
+    `<rect>` jadi path, `fill-rule="evenodd"` dipertahankan sebagai `android:fillType="evenOdd"`).
+- **Splash:**
+  - atribut Android 12 (`windowSplashScreenBackground` `#031833`, `windowSplashScreenAnimatedIcon` =
+    `ic_launcher_foreground`);
+  - `androidx.core:core-splashscreen` menampilkan hal yang sama di Android lama (Note 9 = Android 10). Splash tampil
+    sampai bingkai pertama, lalu langsung ke Beranda.
+- **Gambar latar Zhuhur dan Ashar** versi baru (JPEG q90: 159→86 KB dan 166→85 KB, PSNR 46,7 / 44,5 dB). Bulan sabit di
+  Zhuhur sudah tidak ada, dan menara Ashar tidak lagi menabrak pill. Catatannya dihapus dari DESIGN_GAPS.
+- **Note 9** (`docs/screenshots/`):
+  - `splash.png`;
+  - `ikon-info-aplikasi.png` (mask squircle Samsung);
+  - `ikon-aplikasi-terkini.png`;
+  - `beranda-1-zhuhur.png`, `beranda-2-ashar.png` (gambar baru).
+
+  Launcher di Note 9 (Minimalist Launcher) hanya menampilkan nama aplikasi tanpa ikon, jadi ikon difoto dari Info
+  aplikasi dan layar aplikasi terkini.
+
 ## Putaran 2026-12-08: Beranda dengan latar 6 waktu (ADR 0020)
 
 - **Latar:**
