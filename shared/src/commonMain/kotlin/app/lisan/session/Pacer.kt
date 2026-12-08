@@ -15,8 +15,15 @@ class Pacer(private val base: Map<Int, Double>, private val budget: Double = 0.6
 
     val stepMs get() = steps[level]
 
+    /**
+     * The first words of a session: always the largest step. The model's longest look-ahead hears a first word whole
+     * more often (276 ayah openings: 9.4% -> 7.2% not heard whole), for ~0.5 s more delay only there (docs/ADR/0021).
+     */
+    var opening = false
+
     /** Step to run now with [queuedMs] of audio waiting, or 0 to wait for more. */
     fun next(queuedMs: Int): Int = when {
+        opening -> if (queuedMs >= steps.last()) steps.last() else 0
         queuedMs < stepMs -> 0
         queuedMs >= 2 * stepMs -> steps.last { it <= queuedMs } // catching up: fewest calls for the queued audio
         else -> stepMs

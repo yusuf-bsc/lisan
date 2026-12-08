@@ -61,18 +61,25 @@ class Frontend(
             for (i in 0 until N_FFT) { re[i] = b[t * HOP + i] * window[i]; im[i] = 0f }
             fft()
             for (k in 0 until BINS) power[k] = re[k] * re[k] + im[k] * im[k]
+            var silent = true
             for (m in 0 until N_MELS) {
                 var e = 0.0
                 val o = m * BINS
                 for (k in 0 until BINS) { val w = basis[o + k]; if (w != 0f) e += w * power[k] }
                 col[m] = ln(e + LOG_GUARD).toFloat()
+                if (e >= LOG_GUARD) silent = false
             }
             for (m in 0 until N_MELS) {
                 val x = col[m].toDouble()
-                n[m] += 1.0
-                val d = x - mean[m]
-                mean[m] += d / n[m]
-                m2[m] += d * (x - mean[m])
+                // digital silence (the mic's first ~1-1.5 s on Note 9/A52 is exact zeros) stays out of the running
+                // statistics: 0.5 s of prior against 1.5 s of log(guard) dragged the mean down, and the first word
+                // was heard far too loud (عَمَّ as أَ), docs/ADR/0021
+                if (!silent) {
+                    n[m] += 1.0
+                    val d = x - mean[m]
+                    mean[m] += d / n[m]
+                    m2[m] += d * (x - mean[m])
+                }
                 val std = sqrt(max(m2[m] / (n[m] - 1.0), 1e-10)) + 1e-5
                 out[m * frames + t] = ((x - mean[m]) / std).toFloat()
             }

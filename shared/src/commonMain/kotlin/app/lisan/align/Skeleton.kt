@@ -22,7 +22,8 @@ object Skeleton {
      * Letters close in makhraj that the model (and a learner) mix up, each mapped to its class. The app replaces this
      * with files/logat.json "pairs" at start (perlu ditinjau ustadz); this copy is the fallback and the tests' table.
      */
-    var close: Map<Char, Char> = mapOf('ع' to 'ا', 'ح' to 'ه', 'ص' to 'س', 'ث' to 'س', 'ض' to 'د', 'ظ' to 'ذ', 'ز' to 'ذ', 'ط' to 'ت', 'ق' to 'ك')
+    var close: Map<Char, Char> = mapOf('ع' to 'ا', 'ح' to 'ه', 'ص' to 'س', 'ث' to 'س', 'ض' to 'د', 'ظ' to 'ذ', 'ز' to 'ذ', 'ط' to 'ت', 'ق' to 'ك',
+        'خ' to 'ه', 'غ' to 'ك', 'ش' to 'س', 'ف' to 'ب')
 
     /** A skeleton with letters close in makhraj merged (e.g. عَمَّ heard as أَمَّ still matches). */
     fun lenient(skeleton: String): String = buildString { for (c in skeleton) append(lenient(c)) }

@@ -1,7 +1,7 @@
 {
   "status": "perlu ditinjau ustadz",
-  "catatan": "Pasangan huruf yang makhrajnya berdekatan dan sering tertukar pada logat Indonesia/Asia Tenggara (juga pada model). Huruf pertama dibaca seperti huruf kedua. Lancar menyamakan setiap pasangan. Ketat menandai kata itu Ragu tanpa suara, dengan catatan 'perhatikan makhraj <huruf>'. Salah dan suara di Ketat hanya untuk huruf yang jelas berubah ke huruf di luar pasangan ini (lahn jali). Ambang adalah rata-rata log-prob per huruf terhadap token terbaik (0 = bersih); belum ditinjau ahli.",
-  "pairs": [["ع", "ا"], ["ح", "ه"], ["ص", "س"], ["ث", "س"], ["ض", "د"], ["ظ", "ذ"], ["ز", "ذ"], ["ط", "ت"], ["ق", "ك"]],
+  "catatan": "Pasangan huruf yang makhrajnya berdekatan dan sering tertukar pada logat Indonesia/Asia Tenggara (juga pada model): ع/ح/خ dibaca seperti a/h, ق/غ seperti k/g, ص/ث/ش seperti s, ض seperti d, ظ/ذ/ز seperti z, ط seperti t, ف seperti p (logat Sunda). Huruf pertama dibaca seperti huruf kedua. Lancar menyamakan setiap pasangan. Ketat menandai kata itu Ragu tanpa suara, dengan catatan 'perhatikan makhraj <huruf>'. Salah dan suara di Ketat hanya untuk huruf yang jelas berubah ke huruf di luar pasangan ini (lahn jali). Ambang adalah rata-rata log-prob per huruf terhadap token terbaik (0 = bersih); belum ditinjau ahli.",
+  "pairs": [["ع", "ا"], ["ح", "ه"], ["ص", "س"], ["ث", "س"], ["ض", "د"], ["ظ", "ذ"], ["ز", "ذ"], ["ط", "ت"], ["ق", "ك"], ["خ", "ه"], ["غ", "ك"], ["ش", "س"], ["ف", "ب"]],
   "lancar": { "ok": -1.25, "salah": -2.5, "ragu": -6.0 },
   "ketat": { "ok": -1.25, "salah": -2.5, "ragu": -4.0 }
 }

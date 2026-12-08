@@ -33,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +61,6 @@ import app.lisan.res.ikon_tutup
 import app.lisan.session.CorrectionMode
 import app.lisan.session.Summary
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -145,7 +145,7 @@ fun RangeSheet(app: AppState, scope: CoroutineScope) {
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(rows) { r ->
-                    if (r.pack != null) { PackRow(app, scope, r.no, r.title, r.info, r.pack); return@items }
+                    if (r.pack != null) { PackRow(app, r.no, r.title, r.info, r.pack); return@items }
                     val sel = chosen?.second == r.range
                     Row(Modifier.fillMaxWidth().height(56.dp).background(if (sel) C.accentSoft else Color.Transparent, RoundedCornerShape(12.dp))
                         .let { if (sel) it.border(1.dp, C.accentSoftBorder, RoundedCornerShape(12.dp)) else it }
@@ -312,27 +312,22 @@ internal fun KotaPicker(selected: String, onPick: (String) -> Unit) {
 
 /** A juz not installed yet: download on tap (only then is there any network), then the app reloads with it. */
 @Composable
-private fun PackRow(app: AppState, scope: CoroutineScope, no: String, title: String, info: String, pack: PackList.Pack) {
-    var progress by remember { mutableStateOf(-1f) }
-    var msg by remember { mutableStateOf<String?>(null) }
+private fun PackRow(app: AppState, no: String, title: String, info: String, pack: PackList.Pack) {
+    val st = Downloads.status.collectAsState().value[pack.juz]
     val ready = app.deps.packs?.base?.isNotEmpty() == true
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicText(no, Modifier.width(36.dp), style = ui(13.sp, 500, C.muted))
         Column(Modifier.weight(1f)) {
             BasicText(title, style = ui(16.sp, 500, C.text2))
-            BasicText(msg ?: if (progress >= 0) "Mengunduh ${(progress * 100).toInt()}%" else info, style = ui(13.sp, 400, C.text2))
+            BasicText(when (st) {
+                is Downloads.Status.Running -> "Mengunduh ${st.percent}%"
+                is Downloads.Status.Failed -> "Gagal: ${st.why}. Ketuk Unduh untuk melanjutkan."
+                Downloads.Status.Done -> "Terpasang. Memuat ulang…"
+                null -> info
+            }, style = ui(13.sp, 400, C.text2))
         }
-        if (progress < 0) Box(Modifier.height(48.dp).clickable(enabled = ready, role = Role.Button) {
-            progress = 0f; msg = null
-            scope.launch {
-                app.deps.download(pack) { p -> progress = p }
-                    .onSuccess { msg = "Terpasang. Memuat ulang…"; app.deps.restart() }
-                    .onFailure { e ->
-                        // JuzPacks' own reasons (require/check/error) are short Indonesian; system I/O messages are not
-                        val why = if (e is IllegalStateException || e is IllegalArgumentException) e.message else null
-                        progress = -1f; msg = "Gagal: ${why ?: "koneksi terputus atau penyimpanan penuh"}. Ketuk Unduh untuk melanjutkan."
-                    }
-            }
+        if (st == null || st is Downloads.Status.Failed) Box(Modifier.height(48.dp).clickable(enabled = ready, role = Role.Button) {
+            Downloads.start(pack, app.deps.download)
         }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             BasicText(if (ready) "Unduh" else "Belum tersedia", style = ui(15.sp, 600, if (ready) C.accentText else C.muted))
         }
@@ -385,8 +380,9 @@ fun SettingsScreen(app: AppState) {
                 }
                 BasicText(if (s.strict) "Ketat: makhraj yang kurang sempurna ditandai Ragu tanpa suara, dengan catatan hurufnya " +
                     "(mis. \"perhatikan makhraj ق\"). Salah dan suara hanya bila hurufnya jelas berubah. Harakat belum dinilai."
-                    else "Lancar: toleran logat Indonesia/Asia Tenggara. Huruf yang makhrajnya berdekatan (ق/ك, ع/ا, ح/ه, ص/س, ط/ت, " +
-                    "ض/د, ظ/ذ/ز) dianggap sama. Salah dan suara hanya bila hurufnya berubah atau kata terlewat. Harakat belum dinilai.",
+                    else "Lancar: toleran logat Indonesia/Asia Tenggara. Huruf yang makhrajnya berdekatan (" +
+                    app.deps.logat.pairs.entries.groupBy({ it.value }, { it.key }).entries.joinToString(", ") { (c, ks) -> (ks + c).joinToString("/") } +
+                    ") dianggap sama. Salah dan suara hanya bila hurufnya berubah atau kata terlewat. Harakat belum dinilai.",
                     Modifier.padding(vertical = 4.dp), style = ui(13.sp, 400, C.text2, 18.sp))
                 BasicText("Daftar pasangan huruf ini belum ditinjau ustadz.", Modifier.padding(bottom = 4.dp), style = ui(13.sp, 400, C.text2, 18.sp))
                 Toggle("Sembunyikan nomor ayat saat murojaah", s.hideAyahNumbers) { app.update(s.copy(hideAyahNumbers = it)) }

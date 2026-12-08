@@ -4,7 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +54,8 @@ class AppDeps(
     /** Copies the model out of the APK, loads it and warms it up. Runs off the main thread. */
     val prepare: suspend (onProgress: (Float) -> Unit) -> Recognizer,
     val vibrate: () -> Unit,
+    /** Screen stays on during a reading: with the screen off the app is in the background and the mic hears silence. */
+    val keepScreenOn: (Boolean) -> Unit = {},
     val wallClockMs: () -> Long,
     /** Local calendar day (days since 1970-01-01) of a wall-clock time. */
     val localEpochDay: (wallMs: Long) -> Long,
@@ -160,6 +171,47 @@ class AppState(val deps: AppDeps) {
     }
 }
 
+/**
+ * Juz downloads, kept for the whole process rather than in a list row: a row scrolled away, the sheet closed or the
+ * reload after another juz used to hide a running download, and tapping Unduh again wrote the same .part twice.
+ */
+object Downloads {
+    sealed interface Status {
+        data class Running(val percent: Int) : Status
+        data class Failed(val why: String) : Status
+        data object Done : Status // installed, loaded at the next reload
+    }
+
+    val status = MutableStateFlow<Map<Int, Status>>(emptyMap())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Starts [pack] unless it is already running (taps come on the main thread). */
+    fun start(pack: PackList.Pack, download: suspend (PackList.Pack, onProgress: (Float) -> Unit) -> Result<Unit>): Job? {
+        if (status.value[pack.juz] is Status.Running) return null
+        set(pack.juz, Status.Running(0))
+        return scope.launch {
+            var last = 0
+            download(pack) { p -> val pc = (p * 100).toInt(); if (pc != last) { last = pc; set(pack.juz, Status.Running(pc)) } }
+                .onSuccess { set(pack.juz, Status.Done) }
+                .onFailure { e ->
+                    // JuzPacks' own reasons (require/check/error) are short Indonesian; system I/O messages are not
+                    val why = if (e is IllegalStateException || e is IllegalArgumentException) e.message else null
+                    set(pack.juz, Status.Failed(why ?: "koneksi terputus atau penyimpanan penuh"))
+                }
+        }
+    }
+
+    /** Installed juz are loaded by a reload once nothing is downloading; true = reload now (and forget them). */
+    fun takeReload(): Boolean {
+        val s = status.value
+        if (Status.Done !in s.values || s.values.any { it is Status.Running }) return false
+        status.update { m -> m.filterValues { it != Status.Done } }
+        return true
+    }
+
+    private fun set(juz: Int, s: Status) = status.update { it + (juz to s) }
+}
+
 /** Page font of a downloaded juz (juz 30's fonts are compose resources). */
 val LocalPageFont = staticCompositionLocalOf<(Int) -> FontFamily?> { { null } }
 
@@ -167,6 +219,9 @@ val LocalPageFont = staticCompositionLocalOf<(Int) -> FontFamily?> { { null } }
 fun LisanApp(deps: AppDeps) {
     val app = remember { AppState(deps) }
     val scope = rememberCoroutineScope()
+    val downloads by Downloads.status.collectAsState()
+    // a downloaded juz is loaded by restarting the activity: never during a reading, and only once all downloads ended
+    LaunchedEffect(downloads, app.screen) { if (app.screen == Screen.Home && Downloads.takeReload()) deps.restart() }
     CompositionLocalProvider(LocalPageFont provides deps.pageFont) { Box(Modifier.fillMaxSize().background(C.bg)) {
         when (val s = app.screen) {
             Screen.Onboarding -> OnboardingScreen(app)

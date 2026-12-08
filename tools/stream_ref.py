@@ -16,6 +16,7 @@ BLANK = CFG['blank_id']
 BASIS = np.fromfile(os.path.join(M, 'mel_basis_80x257.bin'), dtype='<f4').reshape(80, 257)
 WIN = np.zeros(512, np.float32)
 WIN[56:456] = np.hanning(400)  # symmetric Hann, centered in the 512 FFT frame (torch.stft center=True)
+SKIP_SILENCE = os.environ.get('LISAN_SKIP_SILENCE', '1') == '1'  # 0: the old frontend, for A/B
 
 
 class Stream:
@@ -43,12 +44,16 @@ class Stream:
         frames = np.stack([b[t * 160:t * 160 + 512] * WIN for t in range(nf)]) if nf else np.zeros((0, 512))
         self.buf = b[nf * 160:]
         p = np.abs(np.fft.rfft(frames, axis=1)) ** 2
-        lm = np.log(p @ BASIS.T + FE['log_zero_guard']).astype(np.float32)  # [T, 80]
+        e = p @ BASIS.T
+        lm = np.log(e + FE['log_zero_guard']).astype(np.float32)  # [T, 80]
         for t in range(nf):  # causal Welford, normalize with stats that include the current frame
-            self.n += 1
-            d = lm[t] - self.mean
-            self.mean += d / self.n
-            self.m2 += d * (lm[t] - self.mean)
+            if SKIP_SILENCE and (e[t] < FE['log_zero_guard']).all():
+                pass  # digital silence stays out of the statistics (Frontend.kt, docs/ADR/0021)
+            else:
+                self.n += 1
+                d = lm[t] - self.mean
+                self.mean += d / self.n
+                self.m2 += d * (lm[t] - self.mean)
             lm[t] = (lm[t] - self.mean) / (np.sqrt(np.maximum(self.m2 / (self.n - 1), 1e-10)) + 1e-5)
         return lm.T  # [80, T]
 

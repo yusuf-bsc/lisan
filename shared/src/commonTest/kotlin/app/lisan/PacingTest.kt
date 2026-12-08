@@ -35,6 +35,15 @@ class PacingTest {
         assertEquals(160, pacer.stepMs, "back to the small step once cool")
     }
 
+    @Test fun openingUsesTheLargestStep() {
+        val pacer = Pacer(mapOf(560 to 100.0, 1120 to 131.0))
+        pacer.opening = true
+        assertEquals(0, pacer.next(560)) // waits for a whole large step
+        assertEquals(1120, pacer.next(1120))
+        pacer.opening = false
+        assertEquals(560, pacer.next(560))
+    }
+
     @Test fun noiseFloorFollowsTheRoom() {
         val nf = NoiseFloor()
         repeat(20) { nf.update(-70f) }

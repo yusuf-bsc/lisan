@@ -42,3 +42,23 @@ class JuzPacksTest {
         assertFalse(File(dir, "evil.txt").exists())
     }
 }
+
+class DownloadsTest {
+    private fun pack(j: Int) = PackList.Pack(j, "juz%02d.zip".format(j), 10, "", 1, 2)
+
+    @Test fun oneDownloadPerJuzAndReloadAfterAllEnded() = kotlinx.coroutines.runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val dl: suspend (PackList.Pack, (Float) -> Unit) -> Result<Unit> = { _, p -> calls++; p(0.5f); gate.await(); Result.success(Unit) }
+        val a = app.lisan.ui.Downloads.start(pack(1), dl)!!
+        assertEquals(null, app.lisan.ui.Downloads.start(pack(1), dl)) // second tap while running: ignored
+        val b = app.lisan.ui.Downloads.start(pack(2)) { _, _ -> Result.failure(java.io.IOException("ssl=0x7 I/O error")) }!!
+        b.join()
+        assertEquals(app.lisan.ui.Downloads.Status.Failed("koneksi terputus atau penyimpanan penuh"), app.lisan.ui.Downloads.status.value[2])
+        assertFalse(app.lisan.ui.Downloads.takeReload()) // juz 1 still running
+        gate.complete(Unit); a.join()
+        assertEquals(1, calls)
+        assertTrue(app.lisan.ui.Downloads.takeReload())
+        assertFalse(app.lisan.ui.Downloads.takeReload()) // once
+    }
+}

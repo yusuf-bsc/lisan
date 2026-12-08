@@ -56,6 +56,8 @@ class Summary(
 /** Local session log for diagnosis (no audio): one JSON line per inference step and per event, pulled over adb. */
 interface SessionLog {
     fun line(json: String)
+    /** Debug builds: the session audio beside the log, to replay a reading that went wrong (`--es feed`, FeedTest). */
+    fun audio(pcm16k: ShortArray) {}
     fun close()
 }
 
@@ -173,11 +175,14 @@ class Murojaah(
         job = scope.launch(Dispatchers.Default.limitedParallelism(1)) {
             val v = recognizer.spec.vocabSize
             val queue = ArrayDeque<Piece>()
+            var voicedMs = 0
             while (true) {
                 while (true) queue += pieces.tryReceive().getOrNull() ?: break
+                pacer.opening = voicedMs < OPENING_VOICED_MS
                 val step = pacer.next(queue.size * PIECE_MS)
                 if (step == 0) { queue += pieces.receiveCatching().getOrNull() ?: break; continue }
                 val take = List(step / PIECE_MS) { queue.removeFirst() }
+                voicedMs += take.count { it.voiced } * PIECE_MS
                 val pcm = FloatArray(take.sumOf { it.pcm.size })
                 var o = 0
                 for (p in take) {
@@ -222,18 +227,22 @@ class Murojaah(
         job?.cancel()
         tajwidLines.value.forEach { log?.line(it) }
         log?.line("""{"t":${wallMs()},"end":true,"read":${session.wordsRead},"errors":${session.errors.size}}""")
-        log?.close()
         mic.value = MicState.IDLE
         val read = maxOf(session.wordsRead, 1)
         val wrong = session.errors.count { it.corrected == null }
         val total = recording.sumOf { it.size }
         val rec = ShortArray(total); var o = 0
-        for (c in recording) { c.copyInto(rec, o); o += c.size }
+        // pieces are let go as they are copied: a long session (1 juz ~ 2 MB a minute) never sits in memory twice
+        for (i in recording.indices) { recording[i].copyInto(rec, o); o += recording[i].size; recording[i] = EMPTY }
         recording.clear()
+        log?.audio(rec)
+        log?.close()
         return Summary(label, session.wordsRead, session.errors.toList(), session.hintsUsed.size, session.selfCorrected.size,
             score = (100.0 * (read - wrong) / read).toInt().coerceIn(0, 100), durationMs = (nowNs() - startedNs) / 1_000_000, recording = rec,
             notes = session.notes.toMap(), tajwid = tajwidNotes.value, waqf = session.waqfNotes.toMap())
     }
 }
 
+private val EMPTY = ShortArray(0)
+private const val OPENING_VOICED_MS = 2000 // speech heard with the largest step at the session start (Pacer.opening)
 private const val PIECE_MS = 80 // mic read size = one model frame; inference steps are whole pieces (160, 560, 1120 ms)

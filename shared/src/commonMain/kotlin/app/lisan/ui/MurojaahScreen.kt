@@ -70,7 +70,11 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
     var started by remember { mutableStateOf(false) }
     val bt = remember { app.deps.player.isHighLatencyRoute() }
 
-    DisposableEffect(m) { onDispose { if (m.mic.value != MicState.IDLE) m.stop() } }
+    // the reader does not touch the phone while reciting: a screen timeout (30 s, about 3 ayat) used to cut the mic off
+    DisposableEffect(m) {
+        app.deps.keepScreenOn(true)
+        onDispose { app.deps.keepScreenOn(false); if (m.mic.value != MicState.IDLE) m.stop() }
+    }
 
     // page follows the reading position
     val pos = if (ui.marker >= 0) ui.marker else m.range.first

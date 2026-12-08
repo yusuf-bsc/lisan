@@ -55,7 +55,8 @@ Apa pun pilihannya, catat sumber dan lisensinya di Tentang, README, dan `source`
       `network_security_config.xml` memblokir host lain. Tidak ada analitik, iklan, atau pelaporan crash ke server.
 - [ ] Data lokal: riwayat sesi, kata salah untuk diulang, dan pengaturan (SQLite di HP). Semua hilang bila aplikasi
       dihapus. `allowBackup=false`.
-- [ ] Build rilis tidak menulis log sesi (log JSONL hanya di build debug). Cek `openLog` di build rilis.
+- [ ] Build rilis tidak menulis log sesi. Build debug menulis log JSONL dan audio sesi (`.f32`, untuk diagnosis) di
+      folder aplikasi. Cek bahwa `openLog` bernilai null di build rilis.
 
 ## 5. Repo, Release, dan `base` di `packs.json`
 

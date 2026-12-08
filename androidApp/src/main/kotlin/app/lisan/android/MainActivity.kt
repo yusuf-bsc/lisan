@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,6 +91,10 @@ class MainActivity : ComponentActivity() {
                 requestMic = { cb -> micCallback = cb; micRequest.launch(Manifest.permission.RECORD_AUDIO) },
                 prepare = { progress -> prepare(progress) },
                 vibrate = { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, 120)) },
+                keepScreenOn = { on ->
+                    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                },
                 wallClockMs = { System.currentTimeMillis() },
                 localEpochDay = { ms -> (ms + TimeZone.getDefault().getOffset(ms)) / 86_400_000L },
                 reducedMotion = { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f },
@@ -157,15 +162,25 @@ private class FeedAudioInput(private val file: File) : AudioInput {
     override fun stop() { running = false; thread?.join(500); thread = null }
 }
 
-/** Session log file (debug builds): files/sessions/<date>.jsonl on external app storage, newest 10 kept. */
+/**
+ * Session log (debug builds): files/sessions/<date>.jsonl on external app storage, plus <date>.f32 (16 kHz float32,
+ * the `--es feed` format) of the session audio; the newest 10 files are kept. Release builds write nothing.
+ */
 private class FileSessionLog(dir: File) : SessionLog {
-    private val out = dir.apply { mkdirs() }
-        .also { d -> d.listFiles()?.sortedByDescending { it.name }?.drop(9)?.forEach { it.delete() } }
-        .let { File(it, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".jsonl").bufferedWriter() }
+    private val stamp = File(dir.apply { mkdirs() }.also { d -> d.listFiles()?.sortedByDescending { it.name }?.drop(9)?.forEach { it.delete() } },
+        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()))
+    private val out = File(stamp.path + ".jsonl").bufferedWriter()
     private var closed = false
     private var lines = 0
 
     // flushed every second or so: the log must survive the app being killed mid-session
     @Synchronized override fun line(json: String) { if (!closed) { out.write(json); out.newLine(); if (++lines % 16 == 0) out.flush() } }
+    override fun audio(pcm16k: ShortArray) {
+        Thread({
+            val bb = java.nio.ByteBuffer.allocate(pcm16k.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (s in pcm16k) bb.putFloat(s / 32768f)
+            File(stamp.path + ".f32").writeBytes(bb.array())
+        }, "lisan-log-audio").start()
+    }
     @Synchronized override fun close() { if (!closed) { closed = true; out.close() } }
 }

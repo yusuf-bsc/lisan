@@ -413,7 +413,13 @@ class Session(
                     }
                 }
                 reRead -> {} // repeats never add marks (§5.5)
-                seg.score >= cfg.errorScore -> if (states[w] != WordState.SUSPECT) {
+                // the session's first word: the model often drops letters at the very start of the stream (عَمَّ heard
+                // as أَ), so letters missing and nothing else is a Ragu there. Everything heard since the word began
+                // counts (the aligner may put a wrong letter into an insert after it): any letter foreign to this word
+                // and the next keeps it Salah
+                seg.score >= cfg.errorScore || w == base && !seg.allPassed && onlyMissing(
+                    words[w].letters + (if (w + 1 <= range.last) words[w + 1].letters else ""), text(aligner.heard(seg.start, frameMs.lastIndex))) ->
+                    if (states[w] != WordState.SUSPECT) {
                     retract(w, tMs)
                     states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), seg.score, tMs))
                 }
@@ -429,6 +435,14 @@ class Session(
             val first = ayahFirstMs.getOrPut(words[w].verseKey) { startMs }
             if (isAyahEnd(w)) onAyahRead?.invoke(words[w].verseKey, first, endMs)
         }
+    }
+
+    /** Every letter heard is one of [expected]'s, in order (merged makhraj pairs as one): only letters went missing. */
+    private fun onlyMissing(expected: String, heardTxt: String): Boolean {
+        val e = Skeleton.lenient(expected); val h = Skeleton.lenient(Skeleton.of(heardTxt))
+        var i = 0
+        for (c in h) { while (i < e.length && e[i] != c) i++; if (i == e.length) return false; i++ }
+        return true
     }
 
     /**

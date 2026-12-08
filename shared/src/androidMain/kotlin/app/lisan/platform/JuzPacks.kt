@@ -4,6 +4,7 @@ import android.content.Context
 import app.lisan.data.PackList
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -34,30 +35,47 @@ object JuzPacks {
         require(base.startsWith("https://")) { "alamat paket tidak valid" }
         val part = File(c.filesDir, "packs/${p.file}.part").apply { parentFile?.mkdirs() }
         if (part.length() > p.size) part.delete()
-        if (part.length() < p.size) {
+        // mobile connections drop mid-file: resume from the .part on our own, give up after RETRIES drops in a row
+        // without new bytes (2, 4, 6 ... s apart)
+        var fails = 0
+        while (part.length() < p.size) {
             val have = part.length()
-            val conn = (URL(base.trimEnd('/') + "/" + p.file).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true; connectTimeout = 15_000; readTimeout = 30_000
-                if (have > 0) setRequestProperty("Range", "bytes=$have-")
+            try { fetch(base, p, part, onProgress) } catch (e: IOException) {
+                if (part.length() > have) fails = 0
+                if (++fails >= RETRIES) throw e
+                Thread.sleep(2_000L * fails)
             }
-            try {
-                val resumed = have > 0 && conn.responseCode == 206
-                check(conn.responseCode == 200 || resumed) { "server menjawab ${conn.responseCode}" }
-                var done = if (resumed) have else 0L
-                FileOutputStream(part, resumed).use { out ->
-                    conn.inputStream.use { inp ->
-                        val buf = ByteArray(1 shl 16)
-                        while (true) {
-                            val n = inp.read(buf); if (n < 0) break
-                            out.write(buf, 0, n); done += n
-                            onProgress(done.toFloat() / p.size)
-                        }
-                    }
-                }
-            } finally { conn.disconnect() }
         }
         install(part, p, root(c))
     }
+
+    private fun fetch(base: String, p: PackList.Pack, part: File, onProgress: (Float) -> Unit) {
+        val have = part.length()
+        val conn = (URL(base.trimEnd('/') + "/" + p.file).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true; connectTimeout = 15_000; readTimeout = 30_000
+            if (have > 0) setRequestProperty("Range", "bytes=$have-")
+        }
+        try {
+            val code = conn.responseCode
+            if (code >= 500 || code == 429) throw IOException("server menjawab $code") // busy: try again
+            val resumed = have > 0 && code == 206
+            check(code == 200 || resumed) { "server menjawab $code" }
+            var done = if (resumed) have else 0L
+            FileOutputStream(part, resumed).use { out ->
+                conn.inputStream.use { inp ->
+                    val buf = ByteArray(1 shl 16)
+                    while (done < p.size) {
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); done += n
+                        onProgress(done.toFloat() / p.size)
+                    }
+                }
+            }
+            if (done < p.size) throw IOException("koneksi terputus") // closed early: resume
+        } finally { conn.disconnect() }
+    }
+
+    private const val RETRIES = 5
 
     /** Checks size and SHA-256 of a downloaded [part], then unpacks it into [root]/NN (a bad file is deleted). */
     internal fun install(part: File, p: PackList.Pack, root: File) {

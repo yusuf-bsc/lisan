@@ -3,6 +3,30 @@
 Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). Angka HP diukur di **Galaxy Note 9
 (SM-N960F, Android 10)**, kecuali bagian A52.
 
+## Putaran 2026-12-08 siang: 5 laporan bug (ADR 0021)
+
+| Laporan | Penyebab | Perbaikan |
+| --- | --- | --- |
+| 1. Unduhan juz sering gagal | Status unduhan disimpan di baris daftar. Begitu baris tergulir, sheet ditutup, atau aplikasi dimuat ulang, tombol Unduh muncul lagi. Ketukan kedua menulis `.part` yang sama dua kali, dan hasilnya gagal checksum/ukuran. | `Downloads` tingkat proses, satu unduhan per juz, lanjut otomatis 5× bila koneksi putus, muat ulang setelah semua selesai dan hanya di Beranda |
+| 2. Sesudah ±3 ayat koreksi berhenti, lalu menyambung | Layar tidak dijaga menyala. Setelah 30 detik layar mati, aplikasi masuk latar belakang, dan mikrofon hanya memberi sunyi. | `FLAG_KEEP_SCREEN_ON` selama layar murojaah terbuka. Catatan tajwid kini 1 thread berprioritas latar, agar tidak merebut core besar penyimak. |
+| 3. Kata pertama selalu Salah | (a) sunyi digital ±1,1 s di awal merusak normalisasi; (b) model sering kehilangan huruf di awal aliran ("عَمَّ" → "أَ"). An-Naba, yang disarankan Beranda, dimulai dengan "عَمَّ". | Sunyi digital tidak masuk statistik; langkah 1120 sampai ±2 s suara; kata pertama yang hanya kehilangan huruf menjadi Ragu |
+| 4. Logat Indonesia/Asia Tenggara | Pasangan خ, غ, ش, ف belum ada | `logat.json` + خ→ه, غ→ك, ش→س, ف→ب; teks Pengaturan dibuat dari daftar itu |
+| 5. Merekam lama, real time | Sama dengan butir 2; rekaman sesi juga tersimpan dua kali di memori saat sesi selesai | Layar menyala; potongan rekaman dilepas saat disalin |
+
+- **Ukuran (PC):**
+  - kata pertama tidak terdengar utuh 16,3% → 7,2% (276 awal ayat);
+  - FeedTest bersih: Salah palsu 1 → 0 dari 173;
+  - harness: Salah palsu 2,0% → 1,9%, deteksi tetap; harga logat: 2 dari 60 kata pengganti tidak lagi dibunyikan
+    (rincian di ADR 0021).
+- **Tes:** 37 unit test lulus (baru: `DownloadsTest`, `PacingTest.openingUsesTheLargestStep`,
+  `SessionTest.firstWordWithLettersMissingIsRagu…`). Fixture frontend dibuat ulang dengan `stream_ref.py fixture`.
+- **Build debug** sekarang menyimpan audio sesi (`files/sessions/<tanggal>.f32`). Ambil bersama log-nya dengan
+  `adb pull /sdcard/Android/data/app.lisan.debug/files/sessions`.
+- **Belum diuji di HP** (HP tidak tersambung saat putaran ini):
+  - layar tetap menyala lebih dari 30 detik saat membaca tanpa USB;
+  - unduhan saat baris digulir atau sheet ditutup;
+  - kata pertama An-Naba dengan suara pemilik.
+
 ## Rilis 0.1.0 (2026-12-08)
 
 - **Release:**

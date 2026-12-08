@@ -79,6 +79,17 @@ class SessionTest {
         assertEquals(WordState.REVEALED, r.session.states[4])
     }
 
+    /** The stream start loses letters (عَمَّ heard as أَ): only missing letters on the first word is Ragu, not Salah. */
+    @Test fun firstWordWithLettersMissingIsRaguButALetterForeignToItIsSalah() {
+        val missing = run(say(intArrayOf(0, 10), w(1), w(2), w(3)))
+        assertEquals(WordState.SUSPECT, missing.session.states[0], missing.events.filter { it !is RecitationEvent.WordConfirmed }.toString())
+        assertTrue(missing.events.none { it is RecitationEvent.WordError })
+        val later = run(say(w(0), w(1), w(2), intArrayOf(6, 10), w(4), w(5)))
+        assertEquals(WordState.ERROR, later.session.states[3], "the same loss later in the session is Salah")
+        val foreign = run(say(intArrayOf(0, 9), w(1), w(2), w(3)))
+        assertEquals(WordState.ERROR, foreign.session.states[0], foreign.events.filter { it !is RecitationEvent.WordConfirmed }.toString())
+    }
+
     // one wrong harakat is one token, and the model often leaves harakat out of correct recitation, so the aligner may
     // pass it: never Salah or a correction sound for it (Ketat cannot promise a mark either, docs/STATUS.md)
     @Test fun harakatSwapIsNeverSalah() {
