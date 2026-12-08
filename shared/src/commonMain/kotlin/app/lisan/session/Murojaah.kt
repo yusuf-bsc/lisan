@@ -174,8 +174,49 @@ class Murojaah(
         mic.value = MicState.ACTIVE
         job = scope.launch(Dispatchers.Default.limitedParallelism(1)) {
             val v = recognizer.spec.vocabSize
+            val blank = recognizer.spec.blank
             val queue = ArrayDeque<Piece>()
             var voicedMs = 0
+            // blind watchdog (docs/ADR/0022): the streaming encoder's memory sometimes holds back what it hears (an
+            // ayah repeating words just read: 78:5 after 78:4). Blank wins frame after frame while the right letters
+            // stay close behind. Then the encoder starts fresh and hears that stretch again.
+            val recent = ArrayDeque<Pair<Piece, Long>>() // last pieces with their audio end time (ms)
+            var hidden = 0          // frames since the last written letter where blank won but a letter was within HIDDEN_LP
+            var sinceLetter = 0L    // audio time of the last frame that wrote a letter
+            fun watch(lp: FloatArray, off: Int, t: Long) {
+                var am = 0; var letter = -99f
+                for (k in 0 until v) if (lp[off + k] > lp[off + am]) am = k
+                for (k in 0 until blank) if (lp[off + k] > letter) letter = lp[off + k]
+                if (am != blank) { hidden = 0; sinceLetter = t } else if (letter >= HIDDEN_LP) hidden++
+            }
+            fun rehear() {
+                // the speech since the last written letter (from 2 pieces before its first voiced piece: a pause in
+                // between is not heard again); it starts up to 6 pieces earlier so the steps are whole (560 ms), and
+                // those extra pieces only warm the fresh encoder (their letters were decided)
+                val firstVoiced = recent.firstOrNull { it.second > sinceLetter && it.first.voiced }?.second ?: return
+                val from = maxOf(sinceLetter - 2 * PIECE_MS, firstVoiced - 3 * PIECE_MS) // pieces ending after this
+                val after = recent.count { it.second > from }
+                var n = minOf(recent.size, (after + STEP_PIECES - 1) / STEP_PIECES * STEP_PIECES)
+                n -= n % STEP_PIECES
+                if (n == 0) return
+                val ps = recent.toList().takeLast(n)
+                val warm = n - minOf(after, n)
+                val t0 = nowNs()
+                recognizer.resetContext()
+                for ((c, chunk) in ps.chunked(STEP_PIECES).withIndex()) {
+                    val pcm = FloatArray(chunk.sumOf { it.first.pcm.size }); var o = 0
+                    for ((p, _) in chunk) { p.pcm.copyInto(pcm, o); o += p.pcm.size }
+                    val lp = recognizer.push(pcm)
+                    for (f in 0 until lp.size / v) {
+                        if (c * STEP_PIECES + f < warm) continue
+                        val (p, t) = chunk[minOf(f, chunk.lastIndex)]
+                        session.onFrame(lp, f * v, t, p.capNs, p.voiced) // the stretch again, at its own times
+                    }
+                }
+                hidden = 0; sinceLetter = ps.last().second
+                metrics.add("dengar ulang", (nowNs() - t0) / 1e6)
+                log?.line("""{"t":${wallMs()},"rehear":${(n - warm) * PIECE_MS},"warm":${warm * PIECE_MS},"cost":${(nowNs() - t0) / 1_000_000}}""")
+            }
             while (true) {
                 while (true) queue += pieces.tryReceive().getOrNull() ?: break
                 pacer.opening = voicedMs < OPENING_VOICED_MS
@@ -199,8 +240,12 @@ class Murojaah(
                 val endMs = samples * 1000 / Recognizer.SAMPLE_RATE
                 for (f in 0 until frames) { // one 80 ms frame per piece
                     val p = take[minOf(f, take.lastIndex)]
-                    session.onFrame(lp, f * v, endMs - (frames - 1 - f) * Recognizer.FRAME_MS, p.capNs, p.voiced)
+                    val t = endMs - (frames - 1 - f) * Recognizer.FRAME_MS
+                    session.onFrame(lp, f * v, t, p.capNs, p.voiced)
+                    watch(lp, f * v, t)
+                    recent.addLast(p to t); if (recent.size > REHEAR_MAX_PIECES) recent.removeFirst()
                 }
+                if (hidden >= HIDDEN_FRAMES) rehear()
                 val now = nowNs()
                 metrics.add("align", (now - t1) / 1e6)
                 val lag = (now - take.last().capNs) / 1e6
@@ -245,4 +290,11 @@ class Murojaah(
 
 private val EMPTY = ShortArray(0)
 private const val OPENING_VOICED_MS = 2000 // speech heard with the largest step at the session start (Pacer.opening)
+// blind watchdog (docs/ADR/0022): 6 frames (0.5 s) where blank won with a letter >= -5 behind it (a madd's blank
+// frames keep letters near -9). Owner's An-Naba 1-16: 2 Salah palsu + 1 jump -> 0; Husary/Qahtani An-Naba 1-8 never
+// fired; Husary Al-Baqarah 1-6 fired once (one word Ragu instead of confirmed)
+private const val HIDDEN_LP = -5f
+private const val HIDDEN_FRAMES = 6
+private const val STEP_PIECES = 7           // 560 ms
+private const val REHEAR_MAX_PIECES = 63    // ~5 s heard again at most
 private const val PIECE_MS = 80 // mic read size = one model frame; inference steps are whole pieces (160, 560, 1120 ms)

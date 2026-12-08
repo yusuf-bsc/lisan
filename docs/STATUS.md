@@ -8,7 +8,7 @@ Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). 
 | Laporan | Penyebab | Perbaikan |
 | --- | --- | --- |
 | 1. Unduhan juz sering gagal | Status unduhan disimpan di baris daftar. Begitu baris tergulir, sheet ditutup, atau aplikasi dimuat ulang, tombol Unduh muncul lagi. Ketukan kedua menulis `.part` yang sama dua kali, dan hasilnya gagal checksum/ukuran. | `Downloads` tingkat proses, satu unduhan per juz, lanjut otomatis 5× bila koneksi putus, muat ulang setelah semua selesai dan hanya di Beranda |
-| 2. Sesudah ±3 ayat koreksi berhenti, lalu menyambung | Layar tidak dijaga menyala. Setelah 30 detik layar mati, aplikasi masuk latar belakang, dan mikrofon hanya memberi sunyi. | `FLAG_KEEP_SCREEN_ON` selama layar murojaah terbuka. Catatan tajwid kini 1 thread berprioritas latar, agar tidak merebut core besar penyimak. |
+| 2. Sesudah ±3 ayat koreksi berhenti, lalu menyambung | (a) **Penyebab utama di Note 9 pemilik:** memori encoder streaming menahan keluaran (78:5 setelah 78:4: 14,5 s tanpa huruf, padahal huruf yang benar ada tepat di bawah blank), lihat bagian berikut. (b) Di HP dengan batas waktu layar 30 s, layar mati dan mikrofon hanya memberi sunyi. Note 9 pemilik: 10 menit. | (a) Penjaga kebutaan + dengar ulang (ADR 0022). (b) `FLAG_KEEP_SCREEN_ON` selama layar murojaah terbuka. Catatan tajwid kini 1 thread berprioritas latar. |
 | 3. Kata pertama selalu Salah | (a) sunyi digital ±1,1 s di awal merusak normalisasi; (b) model sering kehilangan huruf di awal aliran ("عَمَّ" → "أَ"). An-Naba, yang disarankan Beranda, dimulai dengan "عَمَّ". | Sunyi digital tidak masuk statistik; langkah 1120 sampai ±2 s suara; kata pertama yang hanya kehilangan huruf menjadi Ragu |
 | 4. Logat Indonesia/Asia Tenggara | Pasangan خ, غ, ش, ف belum ada | `logat.json` + خ→ه, غ→ك, ش→س, ف→ب; teks Pengaturan dibuat dari daftar itu |
 | 5. Merekam lama, real time | Sama dengan butir 2; rekaman sesi juga tersimpan dua kali di memori saat sesi selesai | Layar menyala; potongan rekaman dilepas saat disalin |
@@ -22,10 +22,32 @@ Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). 
   `SessionTest.firstWordWithLettersMissingIsRagu…`). Fixture frontend dibuat ulang dengan `stream_ref.py fixture`.
 - **Build debug** sekarang menyimpan audio sesi (`files/sessions/<tanggal>.f32`). Ambil bersama log-nya dengan
   `adb pull /sdcard/Android/data/app.lisan.debug/files/sessions`.
-- **Belum diuji di HP** (HP tidak tersambung saat putaran ini):
-  - layar tetap menyala lebih dari 30 detik saat membaca tanpa USB;
-  - unduhan saat baris digulir atau sheet ditutup;
-  - kata pertama An-Naba dengan suara pemilik.
+### Lanjutan, uji di Note 9: penjaga kebutaan model (ADR 0022)
+
+- **Bukti:**
+  - log sesi bacaan pemilik (7–8 Des) macet tepat di akhir ayat: Al-Fatihah 1:2→1:3 (11 s), Al-Baqarah 2:2→2:3 (17 s)
+    dan 2:4→2:5 (15 s), An-Naba 78:4→78:5 (17 s, lalu lompat dan Salah palsu);
+  - rekaman An-Naba pemilik (build debug, `.cache/n9-1208/sessions/20261208-120959.f32`): model tidak menulis huruf
+    selama 14,5 s;
+  - aliran model yang dimulai 1 s sebelum ayat 5 menulisnya utuh.
+- **Perbaikan:** penjaga di `Murojaah`. Bila blank menang tetapi huruf ≥ −5 ada di bawahnya selama 6 frame, memori
+  encoder dikosongkan dan audio sejak suara itu didengar ulang.
+- **Hasil:**
+  - rekaman pemilik (`ReplayTest`): 2 Salah palsu + 1 lompat → 0;
+  - Qahtani/Husary An-Naba 1–8 dan Husary Al-Baqarah 1–6: tidak berubah;
+  - di HP (rekaman pemilik sebagai input mic): 48 kata benar, tanpa lompat; jeda p95 0,82 s, maksimum 1,7 s saat
+    dengar ulang.
+- **Kata pertama:** "عَمَّ" pada bacaan pemilik kini Benar. Dua langkah pertama memakai 1120 ms.
+- **Uji lain di Note 9:**
+  - penjaga layar: di layar murojaah WindowManager memegang `SCREEN_BRIGHT_WAKE_LOCK` untuk aplikasi, dan di Beranda
+    tidak;
+  - unduhan Juz 9 (APK rilis): sheet ditutup dan dibuka lagi → status "Mengunduh" tetap, tanpa tombol Unduh kedua;
+  - Wi-Fi dimatikan 8 s → status tetap "Mengunduh", lalu lanjut sendiri setelah Wi-Fi menyala. Kecepatan GitHub saat
+    uji hanya ±35–60 KB/s.
+- **Alat baru:** `tools/make_replay.py` dan `ReplayTest` untuk memutar ulang rekaman debug sesi di PC.
+- **Belum diuji:**
+  - layar tetap menyala tanpa USB di HP dengan batas waktu 30 s;
+  - bacaan pemilik yang baru, tanpa pengulangan akibat macet (rekaman uji masih memuat pengulangan itu).
 
 ## Rilis 0.1.0 (2026-12-08)
 

@@ -53,6 +53,9 @@ class Recognizer(val spec: ModelSpec, private val model: AcousticModel) {
 
     fun reset() { frontend.reset(); model.reset() }
 
+    /** Fresh encoder caches; the frontend (normalization statistics) goes on. For Murojaah's blind watchdog. */
+    fun resetContext() = model.reset()
+
     /** Returns log-probs [outFrames][vocabSize]; outFrames = rows. */
     fun push(pcm: FloatArray): FloatArray {
         val (x, frames) = frontend.encoderInput(pcm)
