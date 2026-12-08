@@ -15,6 +15,12 @@ Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). 
   - "di awal suara tidak terbaca, kemudian bisa";
   - "berhenti karena lupa, lalu tidak dilanjutkan". Aplikasi rilis pemilik sedang di mode Baca, dan di mode itu
     petunjuk memang mati.
+- **An-Naba meloncat ke Al-Qari'ah** (laporan pemilik, aplikasi rilis, tanpa rekaman):
+  - Penyebab: pencari posisi memberi ٱلْجِبَالُ (78:20 dan 101:5) skor kembar 5 = 5, dan pemenangnya ditentukan urutan
+    HashMap. Kembar serupa: جَهَنَّمَ, أَفْوَاجًا, ٱلسَّمَـٰوَٰتِ.
+  - Perbaikan: bila tempat lain yang jauh sama cocoknya, posisi tidak dipindah.
+  - Harness sebelum/sesudah identik: lompat 45/46, Salah palsu 1,9%, lompat palsu 0.
+  - Husary dan al-Qahtani An-Naba 1–40: tanpa lompat (170 dan 173 kata Benar).
 
 ## Putaran 2026-12-08 siang: 5 laporan bug (ADR 0021)
 

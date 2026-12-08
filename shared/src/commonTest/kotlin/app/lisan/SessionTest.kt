@@ -1,5 +1,6 @@
 package app.lisan
 
+import app.lisan.align.PositionFinder
 import app.lisan.data.Mushaf
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.platform.nowNs
@@ -10,6 +11,7 @@ import app.lisan.session.SessionConfig
 import app.lisan.session.WordState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Synthetic CTC frames: one peaky frame per token, blanks between tokens and words. */
@@ -276,5 +278,12 @@ class SessionTest {
     @Test fun readModeGivesNoHints() {
         val r = live(say(w(0), w(1)) + List(120) { frame(blank) }, SessionConfig(correction = CorrectionMode.MATI, hints = false))
         assertTrue(r.events.none { it is RecitationEvent.Stall })
+    }
+
+    @Test fun finderGivesNoPositionWhenTwoPlacesFitEqually() {
+        // the same word twice in the range (ٱلْجِبَالُ in An-Naba 78:20 and Al-Qari'ah 101:5): no jump to either
+        val f = PositionFinder(listOf(intArrayOf(1, 2, 3, 4, 5), intArrayOf(9, 8, 7, 6, 10), intArrayOf(1, 2, 3, 4, 5)))
+        assertNull(f.find(intArrayOf(1, 2, 3, 4, 5)))
+        assertEquals(1, f.find(intArrayOf(9, 8, 7, 6, 10))?.word)
     }
 }

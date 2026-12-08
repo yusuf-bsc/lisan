@@ -33,6 +33,8 @@ class PositionFinder(tokens: List<IntArray>) {
         val best = ranked.firstOrNull() ?: return null
         if (best.value < minVotes) return null
         val far = ranked.firstOrNull { kotlin.math.abs(it.key - best.key) > heard.size }
+        // two places fit as well (ٱلْجِبَالُ: An-Naba 78:20 and Al-Qari'ah 101:5): the heard words do not say where
+        if (far != null && far.value >= best.value) return null
         val end = (best.key + heard.size - 1).coerceIn(0, flat.size - 1)
         return Hit(flatWord[end], best.value, far?.value ?: 0)
     }

@@ -29,12 +29,19 @@
      "Alif Lām Mīm Ṣād" ditulis "أَنِ مِن ص", sehingga dulu ditandai Salah.
 4. **Build debug berlabel "Lisan Debug"**. Hanya build ini yang menyimpan log dan audio sesi, dan dulu pemilik tidak
    bisa membedakannya dari aplikasi rilis.
+5. **Pencari posisi menolak skor kembar** (`PositionFinder.find`). Bila tempat lain yang jauh mendapat suara sebanyak
+   yang terbaik, hasilnya null: tidak ada lompat dan tidak ada resync.
+   - Laporan pemilik: An-Naba meloncat ke Al-Qari'ah.
+   - ٱلْجِبَالُ di 78:20 dan 101:5 mendapat skor 5 = 5, dan dulu pemenangnya ditentukan urutan HashMap.
 
 ## Ukuran
 
 - `ReplayTest`, Husary 7:1–7:6: 7:1 berubah dari Salah menjadi Ragu. Kata lain tidak berubah (53 kata benar).
 - Pada Husary, "لِلْمُؤْمِنِينَ" (akhir 7:2, madd panjang) tidak ditulis model selama 7 detik, bahkan setelah dengar
   ulang. Kata itu tidak ditandai apa pun dan bacaan berlanjut. Ini keterbatasan model, dicatat saja.
+- Pencari posisi, harness sebelum dan sesudah identik: lompat 45/46, Salah palsu 1,9%, lompat palsu 0. Kasus harness
+  tidak ada yang kembar.
+- An-Naba 1–40, Husary dan al-Qahtani: tanpa lompat.
 
 ## Batasan
 
