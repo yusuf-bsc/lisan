@@ -108,7 +108,7 @@ fun AppState.plan(): List<PlanItem> {
     val review = due.groupBy { m.words[it].page }.entries.take(2).map { (page, ws) ->
         val a = m.words.indexOfFirst { it.verseKey == m.words[ws.min()].verseKey }
         val b = m.words.indexOfLast { it.verseKey == m.words[ws.max()].verseKey }
-        PlanItem("Ulang kesalahan · ${m.surah(m.words[a].surah).name}", a..b, page, "${ws.size} kata · ayat ${m.words[a].ayah}–${m.words[b].ayah}", null)
+        PlanItem("Ulang kesalahan · ${m.surah(m.words[a].surah).name}", a..b, page, "${ws.size} kata · ayat ${m.words[a].ayah}${if (m.words[b].ayah != m.words[a].ayah) "–${m.words[b].ayah}" else ""}", null)
     }
     return review + surahs.take(4 - review.size).map { id ->
         val r = m.firstWordOfSurah(id)..m.lastWordOfSurah(id)

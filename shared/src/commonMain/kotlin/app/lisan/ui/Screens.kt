@@ -297,7 +297,8 @@ internal fun KotaPicker(selected: String, onPick: (String) -> Unit) {
     }
     if (open) Column(Modifier.fillMaxWidth().background(C.surface1, RoundedCornerShape(12.dp)).padding(8.dp)) {
         BasicTextField(q, { q = it }, Modifier.fillMaxWidth().height(44.dp).background(C.surface2, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 11.dp),
-            textStyle = ui(15.sp, 400, C.text), cursorBrush = SolidColor(C.accent), singleLine = true)
+            textStyle = ui(15.sp, 400, C.text), cursorBrush = SolidColor(C.accent), singleLine = true,
+            decorationBox = { field -> Box { if (q.isEmpty()) BasicText("Cari kota", style = ui(15.sp, 400, C.muted)); field() } })
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
             items(KOTA.filter { q.isBlank() || it.nama.contains(q.trim(), true) }) { k ->
                 Box(Modifier.fillMaxWidth().height(44.dp).clickable(role = Role.Button) { onPick(k.nama); open = false; q = "" }.padding(horizontal = 8.dp),

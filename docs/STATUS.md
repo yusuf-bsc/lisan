@@ -1,6 +1,38 @@
-# STATUS · M1 native (2026-12-07 malam)
+# STATUS · M1 native (2026-12-08)
 
 Branch `native-m1`, belum di-push. Angka HP diukur di **Galaxy Note 9 (SM-N960F, Android 10)**, kecuali bagian A52.
+
+## Putaran 2026-12-08: Beranda dengan latar 6 waktu (ADR 0020)
+
+- **Latar:**
+  - 6 gambar ilustrasi (Subuh, Zhuhur/Dhuha, Ashar, Maghrib, Isya, Sepertiga malam) di `res/drawable-nodpi`,
+    `ContentScale.Crop`, dengan warna fallback periode di bawahnya;
+  - warna teks, pill waktu, pill tanggal, streak (ikon api), dan ikon status bar mengikuti token `beranda.*`;
+  - judul Isya diberi bayangan; pudar silang 300 ms saat periode berganti (dicek tiap menit);
+  - aset vektor langit/masjid lama dihapus.
+- **Waktu salat dihitung di HP:**
+  - adhan2 0.0.5 (MIT), metode Kemenag RI (Subuh 20°, Isya 18°, Ashar Syafi'i, ihtiyath 2 menit);
+  - kota dipilih manual dari 46 kota (WIB/WITA/WIT), default Jakarta, tanpa izin lokasi dan internet;
+  - sepertiga malam = Maghrib + 2/3 × (Subuh esok − Maghrib);
+  - Jakarta 8 Des 2026: 04:07 / 05:28 / 11:46 / 15:13 / 18:01 / 19:17 (uji: dalam 10 menit dari tabel Kemenag).
+- **Sapaan:**
+  - nama opsional di onboarding (langkah "Menyiapkan penyimak", bersama pilihan kota) dan di Pengaturan;
+  - kosong → "Assalamu'alaikum".
+- **Ukuran:**
+  - JPEG disimpan ulang kualitas 90: 1112 → 498 KB (PSNR ≥ 44,9 dB, SSIM ≥ 0,985, tanpa beda terlihat pada potongan
+    2×);
+  - isi APK +1,09 MB: gambar +0,51 MB, kode adhan2 + kotlinx-datetime +0,58 MB (debug, belum diperkecil). Berkas APK
+    277,26 → 277,61 MB.
+- **Note 9:** `docs/screenshots/`:
+  - `beranda-sekarang.png` (08:27, "Waktu Dhuha");
+  - `beranda-0-subuh` … `beranda-5-sepertiga-malam` (varian dipaksa dengan `--ei waktu N`, debug saja);
+  - `beranda-nama-makassar.png` (sapaan dengan nama);
+  - `pengaturan-kota.png`.
+
+  Di HP, nama dikosongkan lagi dan kota dikembalikan ke Jakarta.
+- **Butir 7 terbukti di HP:** kesalahan kemarin muncul pagi ini di jadwal ("Ulang kesalahan · Al-Baqarah / An-Naba").
+- **Celah desain** (DESIGN_GAPS): ujung menara Ashar menabrak pill "Waktu Ashar" (terlihat di screenshot), dan ada
+  bulan sabit di varian Zhuhur. Asal/lisensi gambar latar perlu diisi di RILIS-CHECKLIST.
 
 ## Putaran 2026-12-07 malam: penahanan tanda sesudah jeda napas, daftar rilis
 
