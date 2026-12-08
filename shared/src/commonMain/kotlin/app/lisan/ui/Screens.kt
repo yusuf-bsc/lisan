@@ -267,7 +267,12 @@ fun SummaryScreen(app: AppState, s: Summary, range: IntRange, scope: CoroutineSc
         }
         Column(Modifier.fillMaxWidth().background(C.bg).padding(16.dp)) {
             val errs = s.errors.filter { it.corrected == null }
-            PrimaryButton("Ulangi bagian yang salah", enabled = errs.isNotEmpty() && app.recognizer != null) {
+            val quiz = app.quizRange?.takeIf { s.label.startsWith("Kuis") }
+            if (quiz != null) {
+                PrimaryButton("Soal kuis berikutnya", enabled = app.recognizer != null) { app.startQuiz(quiz, scope) }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (quiz == null || errs.isNotEmpty()) PrimaryButton("Ulangi bagian yang salah", enabled = errs.isNotEmpty() && app.recognizer != null) {
                 // whole ayahs that hold the mistakes
                 val a = m.words.indexOfFirst { it.verseKey == m.words[errs.minOf { it.word }].verseKey }
                 val b = m.words.indexOfLast { it.verseKey == m.words[errs.maxOf { it.word }].verseKey }

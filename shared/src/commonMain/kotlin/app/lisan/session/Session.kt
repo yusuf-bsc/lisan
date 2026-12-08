@@ -468,6 +468,7 @@ class Session(
     // [sound]: the mark is red either way; the voice correction plays only when the evidence is strong (far stricter
     // than the mark, docs/ADR/0010), because a correction sounding over a correct reading is the costliest mistake
     private fun skipped(w: Int, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
+        if (muqattaat(w)) { raguOnly(w, tMs); return }
         retract(w, tMs)
         if (holding && w > holdFrom) { held += Held(w, null, "", startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.SKIPPED
@@ -478,6 +479,7 @@ class Session(
 
     private fun wrong(w: Int, kind: ErrorKind, heardTxt: String, startMs: Long, endMs: Long, tMs: Long, sound: Boolean) {
         if (states[w] == WordState.ERROR) return
+        if (muqattaat(w)) { raguOnly(w, tMs); return }
         retract(w, tMs)
         if (holding && w > holdFrom) { held += Held(w, kind, heardTxt, startMs, endMs, sound); heldOk -= w; states[w] = WordState.SUSPECT; return }
         states[w] = WordState.ERROR
@@ -485,6 +487,18 @@ class Session(
         errors += ErrorRecord(w, kind.name.lowercase(), heardTxt, startMs, endMs)
         emit(RecitationEvent.WordError(id(w), kind, heardTxt.ifBlank { null }, tMs))
         if (sound) requestCorrection(w, tMs)
+    }
+
+    /**
+     * Huruf muqatta'ah (الم، المص، كهيعص, ...) are read as the letters' names, held long, and the model writes them
+     * unevenly (Husary 7:1 "Alif Lam Mim Shad" as أَنِ مِن ص): never a Salah or a sound there, at most a Ragu.
+     */
+    private fun muqattaat(w: Int) = words[w].position == 1 && words[w].verseKey in MUQATTAAT
+
+    private fun raguOnly(w: Int, tMs: Long) {
+        if (states[w] == WordState.SUSPECT) return
+        retract(w, tMs)
+        states[w] = WordState.SUSPECT; emit(RecitationEvent.WordSuspect(id(w), -99f, tMs))
     }
 
     /** Not decided yet: hidden, hinted, or only shown early. */
@@ -666,6 +680,9 @@ class Session(
         val ISTIADZAH = listOf("اعوذ", "بالله", "من", "الشيطان", "الرجيم")
         val BASMALAH = listOf("بسم", "الله", "الرحمن", "الرحيم")
         val AYAH_HINT_STEPS = intArrayOf(0, 2000, 5000) // after cfg.ayahStallMs: hint 1, +2 s hint 2, +3 s hint 3
+        // ayat whose first word is huruf muqatta'ah
+        val MUQATTAAT = setOf("2:1", "3:1", "7:1", "10:1", "11:1", "12:1", "13:1", "14:1", "15:1", "19:1", "20:1", "26:1", "27:1", "28:1",
+            "29:1", "30:1", "31:1", "32:1", "36:1", "38:1", "40:1", "41:1", "42:1", "42:2", "43:1", "44:1", "45:1", "46:1", "50:1", "68:1")
     }
 
     private fun showToast(t: String) { toast = t; toastUntil = nowNs() + 2_500_000_000L }

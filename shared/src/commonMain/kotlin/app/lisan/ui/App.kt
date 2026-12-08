@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +35,7 @@ import app.lisan.db.LisanDb
 import app.lisan.platform.AudioInput
 import app.lisan.platform.CorrectionPlayer
 import app.lisan.session.CorrectionMode
+import app.lisan.session.MicState
 import app.lisan.session.Murojaah
 import app.lisan.session.SessionConfig
 import app.lisan.session.SessionLog
@@ -134,7 +136,7 @@ data class Settings(
 sealed interface Screen {
     data object Onboarding : Screen
     data object Home : Screen
-    data class Reading(val m: Murojaah) : Screen
+    data class Reading(val m: Murojaah, val autoStart: Boolean = false) : Screen
     data class Result(val s: Summary, val range: IntRange) : Screen
     data object SettingsScreen : Screen
     data object About : Screen
@@ -148,6 +150,7 @@ class AppState(val deps: AppDeps) {
     var prepareError: String? by mutableStateOf(null)
     var rangeSheet by mutableStateOf(false)
     var debugOverlay by mutableStateOf(false)
+    var quizRange: IntRange? = null // the range a Kuis draws from: "Soal kuis berikutnya" on its summary
 
     fun update(s: Settings) { settings = s; s.save(deps.db) }
 
@@ -226,7 +229,7 @@ fun LisanApp(deps: AppDeps) {
         when (val s = app.screen) {
             Screen.Onboarding -> OnboardingScreen(app)
             Screen.Home -> HomeScreen(app, scope)
-            is Screen.Reading -> MurojaahScreen(app, s.m)
+            is Screen.Reading -> key(s.m) { MurojaahScreen(app, s.m, scope, s.autoStart) } // fresh screen state per run (a swipe starts one)
             is Screen.Result -> SummaryScreen(app, s.s, s.range, scope)
             Screen.SettingsScreen -> SettingsScreen(app)
             Screen.About -> AboutScreen(app)
@@ -256,29 +259,45 @@ suspend fun migrateWordIds(db: LisanDb, juz30Only: suspend () -> Mushaf) {
 
 /**
  * Kuis (docs/ADR/0018) from an ayah of [range]: "ayat berikutnya" shows an ayah and the next one is read from memory;
- * "lanjutkan ayat" shows the first 3 words of an ayah (of at least 6) and the rest is read.
+ * "lanjutkan ayat" shows the first 3 words of an ayah (of at least 6) and the rest is read. The reading may go on past
+ * the asked ayah to the end of [range]; the summary offers the next question.
  */
 fun AppState.startQuiz(range: IntRange, scope: kotlinx.coroutines.CoroutineScope, random: kotlin.random.Random = kotlin.random.Random.Default) {
     val ws = deps.mushaf.words
     fun end(a: Int) = ws.indexOfLast { it.verseKey == ws[a].verseKey }
     fun text(r: IntRange) = r.joinToString(" ") { ws[it].text }
     val starts = range.filter { ws[it].position == 1 && end(it) <= range.last }
-    if (starts.isEmpty()) return
-    val i = random.nextInt(starts.size); val a = starts[i]
+    // an ayah can be asked after the previous one, or by its first words when it has at least 6
+    val options = starts.indices.filter { it > 0 || end(starts[it]) - starts[it] >= 5 }
+    if (options.isEmpty()) return
+    val i = options[random.nextInt(options.size)]; val a = starts[i]
+    quizRange = range
     if (i > 0 && (random.nextBoolean() || end(a) - a < 5)) {
         val prev = starts[i - 1]
-        startReading(a..end(a), "Kuis · ayat berikutnya", scope, "Ayat sebelumnya (${ws[prev].verseKey}). Baca ayat sesudahnya:" to text(prev..end(prev)))
-    } else if (end(a) - a >= 5) {
-        startReading(a + 3..end(a), "Kuis · lanjutkan ayat", scope, "Lanjutkan ayat ${ws[a].verseKey}:" to text(a..a + 2))
-    } else startQuiz(range, scope, random)
+        startReading(a..range.last, "Kuis · ayat berikutnya", scope, "Ayat sebelumnya (${ws[prev].verseKey}). Baca ayat sesudahnya:" to text(prev..end(prev)))
+    } else startReading(a + 3..range.last, "Kuis · lanjutkan ayat", scope, "Lanjutkan ayat ${ws[a].verseKey}:" to text(a..a + 2))
 }
 
-/** Starts a run over [range] (word indices) once the recognizer is ready. */
-fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope, prompt: Pair<String, String>? = null) {
+/** Starts a run over [range] (word indices) once the recognizer is ready; [autoStart] opens the mic at once. */
+fun AppState.startReading(range: IntRange, label: String, scope: kotlinx.coroutines.CoroutineScope, prompt: Pair<String, String>? = null,
+                          autoStart: Boolean = false) {
     val rec = recognizer ?: return
     val m = Murojaah(deps.mushaf, rec, deps.input, deps.player, range, label, settings.session(deps.logat), scope, deps.openLog(label),
         tajwid = deps.tajwid, tajwidModel = deps.tajwidModel, isHot = deps.isHot, prompt = prompt)
-    screen = Screen.Reading(m)
+    screen = Screen.Reading(m, autoStart)
     rangeSheet = false
+}
+
+/**
+ * A page swiped to in the reading screen: murojaah from its first word to the end of its juz. A run in progress is
+ * saved (as if finished there) and the mic stays on.
+ */
+fun AppState.startFromPage(page: Int, current: Murojaah, scope: kotlinx.coroutines.CoroutineScope) {
+    val ws = deps.mushaf.words
+    val a = ws.indexOfFirst { it.page == page }
+    if (a < 0) return
+    val listening = current.mic.value != MicState.IDLE && current.mic.value != MicState.DENIED
+    if (listening) { val s = current.stop(); if (s.wordsRead > 0) saveSession(s, current.range) }
+    startReading(a..ws.indexOfLast { it.juz == ws[a].juz }, "Hal. $page", scope, autoStart = listening)
 }
 

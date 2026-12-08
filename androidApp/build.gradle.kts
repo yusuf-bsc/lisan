@@ -16,6 +16,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" } // 64-bit ARM phones only; drops armeabi-v7a and emulator ABIs
+        manifestPlaceholders["appLabel"] = "Lisan"
     }
     // keystore and passwords live outside the repo (~/.lisan/signing.properties); without it the release APK is unsigned
     val signing = File(System.getProperty("user.home"), ".lisan/signing.properties")
@@ -25,7 +26,7 @@ android {
         keyAlias = p.getProperty("keyAlias"); keyPassword = p.getProperty("keyPassword")
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug { applicationIdSuffix = ".debug"; manifestPlaceholders["appLabel"] = "Lisan Debug" } // told apart on the phone: only it keeps session logs + audio
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")

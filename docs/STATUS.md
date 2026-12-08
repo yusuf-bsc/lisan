@@ -3,6 +3,19 @@
 Repo publik https://github.com/yusuf-bsc/lisan (branch `main` dan `native-m1`). Angka HP diukur di **Galaxy Note 9
 (SM-N960F, Android 10)**, kecuali bagian A52.
 
+## Putaran 2026-12-08 sore: geser halaman, kuis berlanjut, muqatta'ah (ADR 0023)
+
+- **Geser halaman** di layar murojaah, seperti mushaf (kanan = halaman berikutnya). Halaman yang digeser memulai sesi
+  dari halaman itu sampai akhir juznya. Kalau sedang menyimak, sesi lama disimpan dan mic langsung menyala lagi.
+- **Kuis:** bacaan bisa diteruskan setelah ayat yang ditanyakan, dan ringkasan punya tombol "Soal kuis berikutnya". Bug
+  rekursi tanpa henti pada pilihan berisi satu ayat pendek ikut diperbaiki.
+- **Huruf muqatta'ah** tidak pernah Salah atau diberi suara (Husary 7:1 dulu Salah, sekarang Ragu).
+- **Build debug berlabel "Lisan Debug"**: pemilik menguji di aplikasi rilis, yang tidak menyimpan log maupun audio.
+- **Belum ada rekaman** untuk dua laporan:
+  - "di awal suara tidak terbaca, kemudian bisa";
+  - "berhenti karena lupa, lalu tidak dilanjutkan". Aplikasi rilis pemilik sedang di mode Baca, dan di mode itu
+    petunjuk memang mati.
+
 ## Putaran 2026-12-08 siang: 5 laporan bug (ADR 0021)
 
 | Laporan | Penyebab | Perbaikan |

@@ -27,6 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,7 +69,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-fun MurojaahScreen(app: AppState, m: Murojaah) {
+fun MurojaahScreen(app: AppState, m: Murojaah, scope: CoroutineScope, autoStart: Boolean = false) {
     val ui by m.ui.collectAsState()
     val mic by m.mic.collectAsState()
     val level by m.level.collectAsState()
@@ -75,11 +83,27 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
         app.deps.keepScreenOn(true)
         onDispose { app.deps.keepScreenOn(false); if (m.mic.value != MicState.IDLE) m.stop() }
     }
+    LaunchedEffect(m) { if (autoStart && app.deps.hasMic()) started = m.start() } // swiped here while reading
 
     // page follows the reading position
     val pos = if (ui.marker >= 0) ui.marker else m.range.first
     val page = mushaf.words[pos].page
     val word = mushaf.words[pos]
+
+    // pages swipe like a mushaf (right = next). A page the reader swipes to starts murojaah there (AppState.startFromPage)
+    val pages = mushaf.pages
+    val pager = rememberPagerState(pages.indexOf(page).coerceAtLeast(0)) { pages.size }
+    val readingPage by rememberUpdatedState(page)
+    LaunchedEffect(page) { pages.indexOf(page).takeIf { it >= 0 && it != pager.currentPage }?.let { pager.animateScrollToPage(it) } }
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    var swiped by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged, pager.isScrollInProgress) {
+        if (dragged) swiped = true
+        else if (!pager.isScrollInProgress && swiped) {
+            swiped = false
+            pages[pager.settledPage].let { p -> if (p != readingPage) app.startFromPage(p, m, scope) }
+        }
+    }
 
     fun finish() {
         val s = m.stop()
@@ -116,20 +140,29 @@ fun MurojaahScreen(app: AppState, m: Murojaah) {
                 Rtl { BasicText(ar, Modifier.fillMaxWidth(), style = arabic(20.sp, C.text, 32.sp)) }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
-            .clickable(remember { MutableInteractionSource() }, null) { chrome = !chrome }) {
-            MushafPage(mushaf, page, PageView(ui, showMarker = mic == MicState.ACTIVE || mic == MicState.PAUSED,
-                hideAyahNumbers = app.settings.strict && app.settings.hideAyahNumbers && !app.settings.readMode, textScale = app.settings.textScale,
-                showAll = app.settings.readMode),
-                Modifier.padding(top = 8.dp))
-            ui.banner?.let { b ->
-                Banner(if (b.mutasyabihat) "Ayat ini mirip ${mushaf.surah(mushaf.words[b.toWord].surah).name} ${mushaf.words[b.toWord].ayah}. Seharusnya ${mushaf.surah(mushaf.words[b.fromWord].surah).name} ${mushaf.words[b.fromWord].ayah}."
-                       else "Pindah ke ${mushaf.surah(mushaf.words[b.toWord].surah).name} ${mushaf.words[b.toWord].ayah}. Seharusnya ${mushaf.surah(mushaf.words[b.fromWord].surah).name} ${mushaf.words[b.fromWord].ayah}.",
-                    onBack = { m.session.backToExpected() })
+        val view = PageView(ui, showMarker = mic == MicState.ACTIVE || mic == MicState.PAUSED,
+            hideAyahNumbers = app.settings.strict && app.settings.hideAyahNumbers && !app.settings.readMode, textScale = app.settings.textScale,
+            showAll = app.settings.readMode)
+        // RTL pager (the next page comes from the left); the page itself lays out as before
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = m.prompt == null, key = { pages[it] }) { i ->
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)
+                        .clickable(remember { MutableInteractionSource() }, null) { chrome = !chrome }) {
+                        MushafPage(mushaf, pages[i], view, Modifier.padding(top = 8.dp))
+                        if (pages[i] == page) {
+                            ui.banner?.let { b ->
+                                Banner(if (b.mutasyabihat) "Ayat ini mirip ${mushaf.surah(mushaf.words[b.toWord].surah).name} ${mushaf.words[b.toWord].ayah}. Seharusnya ${mushaf.surah(mushaf.words[b.fromWord].surah).name} ${mushaf.words[b.fromWord].ayah}."
+                                       else "Pindah ke ${mushaf.surah(mushaf.words[b.toWord].surah).name} ${mushaf.words[b.toWord].ayah}. Seharusnya ${mushaf.surah(mushaf.words[b.fromWord].surah).name} ${mushaf.words[b.fromWord].ayah}.",
+                                    onBack = { m.session.backToExpected() })
+                            }
+                            if (app.debugOverlay) DebugOverlay(m, app)
+                        }
+                    }
+                }
             }
-            if (app.debugOverlay) DebugOverlay(m, app)
         }
-        BasicText(arabicDigits(page), Modifier.fillMaxWidth().padding(vertical = 4.dp), style = arabic(14.sp, C.muted, 20.sp).copy(textAlign = TextAlign.Center))
+        BasicText(arabicDigits(pages.getOrElse(pager.currentPage) { page }), Modifier.fillMaxWidth().padding(vertical = 4.dp), style = arabic(14.sp, C.muted, 20.sp).copy(textAlign = TextAlign.Center))
         BasicText(helperText(m, ui, mic, bt), Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
             style = ui(14.sp, 400, C.text2).copy(textAlign = TextAlign.Center))
         ui.toast?.let { Toast(it) }
